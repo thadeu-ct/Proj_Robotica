@@ -18,6 +18,7 @@ Endpoints:
     /tags       JSON com as tags do ultimo quadro processado (?depois=N espera um resultado mais novo que N)
     /calibrar?ref=50   ajusta a escala da distancia com UMA tag a 50 cm
     /zerar      zera o ajuste
+    /tags/ligar?on=0|1  liga/desliga a AprilTag sem reiniciar (sem "on": so consulta). Resposta {"tags_on": bool}
 
 H.264 para a ground station (contrato da competicao, secao 4.1):
     python camera_server.py --h264 udp://IP_DO_MAC:5000
@@ -172,18 +173,38 @@ class TagState:
                 "seq": self.res_seq, "frame_seq": self.frame_seq, "ts_frame": self.ts_frame, "ts_done": self.ts_done,
                 "proc_ms": round(self.proc_ms, 1), "fps": round(self.fps, 1), "tags": self.json_tags,
                 "tag_mm": runner.det.tag_mm if runner else None, "escala": round(runner.escala, 4) if runner else None,
-                "erro": self.erro, "time": time.time(),
+                "erro": self.erro, "time": time.time(), "ligado": tags_ligadas.is_set(),
             }
 
 
 tagstate = TagState()
 runner = None
-if not args.sem_tags:
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import apriltag_pi  # noqa: E402
+tags_ligadas = threading.Event()          # liga/desliga em tempo real (/tags/ligar), sem reiniciar
+_lock_runner = threading.Lock()
+_thread_tag = None
 
-    _ids = [int(x) for x in args.tag_ids.split(",")] if args.tag_ids else None
-    runner = apriltag_pi.TagRunner(args.tag_familias.split(","), args.tag_mm, _ids, args.camera)
+
+def ligar_tags(on):
+    """Liga (cria o detector e a thread na 1a vez) ou desliga a AprilTag. Devolve o estado final."""
+    global runner, _thread_tag, apriltag_pi
+    with _lock_runner:
+        if on:
+            if runner is None:
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                import apriltag_pi  # noqa: E402
+                _ids = [int(x) for x in args.tag_ids.split(",")] if args.tag_ids else None
+                runner = apriltag_pi.TagRunner(args.tag_familias.split(","), args.tag_mm, _ids, args.camera)
+                log(f"[tag] AprilTag no Pi: {args.tag_familias}, lado {args.tag_mm:.0f} mm, camera "
+                    f"{os.path.basename(runner.cam.path)} (fx {runner.cam.K0[0, 0]:.0f}), escala x{runner.escala:.3f}")
+            tags_ligadas.set()
+            if _thread_tag is None:
+                _thread_tag = threading.Thread(target=tag_loop, daemon=True)
+                _thread_tag.start()
+        else:
+            tags_ligadas.clear()
+            tagstate.put(latest.seq, time.time(), [], [], 0.0)      # quem le /tags ve a lista vazia na hora
+    log(f"[tag] AprilTag {'LIGADA' if tags_ligadas.is_set() else 'DESLIGADA'}")
+    return tags_ligadas.is_set()
 
 
 def tag_loop():
@@ -191,6 +212,9 @@ def tag_loop():
     n, t_fps = 0, time.time()
     t_log = 0.0
     while running:
+        if not tags_ligadas.is_set():             # desligada: nao gasta CPU do Pi
+            tags_ligadas.wait(0.5)
+            continue
         frame, seq, ts = latest.wait_frame(last)
         if frame is None or seq == last:
             continue
@@ -418,14 +442,20 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps({
                 "ok": latest.cam_ok, "camera": latest.cam_name, "width": latest.w, "height": latest.h,
                 "fps": round(latest.fps, 1), "seq": latest.seq, "clients": latest.clients,
-                "time": time.time(), "host": socket.gethostname(),
+                "time": time.time(), "host": socket.gethostname(), "tags_on": tags_ligadas.is_set(),
                 "h264": ({"url": h264.url, "status": h264.status, "enviados": h264.enviados, "repetidos": h264.repetidos,
                           "fps": h264.fps, "kbps": h264.kbps} if h264 else None),
             }).encode()
             return self._send(200, "application/json", body)
+        if path == "/tags/ligar":
+            q = self.path.split("?", 1)[1] if "?" in self.path else ""
+            pedido = dict(kv.split("=", 1) for kv in q.split("&") if "=" in kv).get("on")
+            estado = ligar_tags(pedido in ("1", "true", "on")) if pedido is not None else tags_ligadas.is_set()
+            return self._send(200, "application/json", json.dumps({"tags_on": estado}).encode())
         if path == "/tags":
-            if runner is None:
-                return self._send(404, "application/json", b'{"erro": "AprilTag desligada (--sem-tags)"}')
+            if not tags_ligadas.is_set():             # desligada: lista vazia (nao e erro)
+                return self._send(200, "application/json", json.dumps(
+                    {"ligado": False, "tags": [], "seq": tagstate.res_seq, "time": time.time()}).encode())
             depois = None
             q = self.path.split("?", 1)[1] if "?" in self.path else ""
             for kv in q.split("&"):
@@ -436,8 +466,8 @@ class Handler(BaseHTTPRequestHandler):
                         pass
             return self._send(200, "application/json", json.dumps(tagstate.snapshot(depois)).encode())
         if path in ("/calibrar", "/zerar"):
-            if runner is None:
-                return self._send(404, "application/json", b'{"ok": false, "msg": "AprilTag desligada"}')
+            if runner is None or not tags_ligadas.is_set():
+                return self._send(409, "application/json", b'{"ok": false, "msg": "AprilTag desligada"}')
             if path == "/zerar":
                 runner.zerar()
                 ok, msg = True, "ajuste zerado (escala x1.000)"
@@ -505,10 +535,10 @@ def main():
     if args.h264:
         h264 = H264Sender(args.h264, args.h264_fps, args.h264_kbps)
         h264.start()
-    if runner is not None:
-        threading.Thread(target=tag_loop, daemon=True).start()
-        log(f"[tag] AprilTag no Pi: {args.tag_familias}, lado {args.tag_mm:.0f} mm, camera "
-            f"{os.path.basename(runner.cam.path)} (fx {runner.cam.K0[0, 0]:.0f}), escala x{runner.escala:.3f}")
+    if not args.sem_tags:
+        ligar_tags(True)
+    else:
+        log("[tag] AprilTag desligada (--sem-tags); ligue com GET /tags/ligar?on=1")
     srv = None
     for tentativa in range(20):              # um servidor antigo pode estar terminando de fechar
         try:

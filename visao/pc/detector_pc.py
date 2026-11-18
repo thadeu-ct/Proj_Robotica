@@ -61,6 +61,8 @@ p.add_argument("--sem-janela", action="store_true", help="nao abre janela (so te
 p.add_argument("--quadros", type=int, default=0, help="para depois de N quadros processados (0 = infinito)")
 p.add_argument("--salvar-cada", type=int, default=0, help="salva imagem anotada a cada N quadros")
 p.add_argument("--largura-janela", type=int, default=960)
+p.add_argument("--sem-yolo", action="store_true", help="comeca com o YOLO desligado (liga por /controle?yolo=1)")
+p.add_argument("--sem-tag", action="store_true", help="comeca sem desenhar/consultar as tags do Pi (liga por /controle?tag=1)")
 p.add_argument("--relogio", action="store_true",
                help="escreve a hora do computador (ms) no canto do video: filme um cronometro para medir o atraso")
 p.add_argument("--saida-mjpeg", type=int, default=0, help="publica o video ANOTADO em http://127.0.0.1:PORTA/stream (dashboard)")
@@ -221,6 +223,7 @@ def tela_espera(status):
 
 
 # --------------------------------------------------------------------------- saida anotada (dashboard)
+usar_yolo, usar_tag = not args.sem_yolo, not args.sem_tag     # mudam em tempo real por /controle (saida :PORTA)
 saida = None
 if args.saida_mjpeg:
     import threading
@@ -253,6 +256,25 @@ if args.saida_mjpeg:
 
         def do_GET(self):
             path = self.path.split("?")[0]
+            if path == "/controle":
+                # liga/desliga em tempo real: /controle?yolo=0|1&tag=0|1 (sem parametros: so consulta)
+                global usar_yolo, usar_tag
+                q = self.path.split("?", 1)[1] if "?" in self.path else ""
+                pedido = dict(kv.split("=", 1) for kv in q.split("&") if "=" in kv)
+                if "yolo" in pedido:
+                    usar_yolo = pedido["yolo"] in ("1", "true", "on")
+                    log(f"[controle] YOLO {'ligado' if usar_yolo else 'desligado'}")
+                if "tag" in pedido:
+                    usar_tag = pedido["tag"] in ("1", "true", "on")
+                    log(f"[controle] tags {'ligadas' if usar_tag else 'desligadas'}")
+                body = json.dumps({"yolo": usar_yolo, "tag": usar_tag}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Access-Control-Allow-Origin", "*")
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path == "/deteccoes":
                 body = json.dumps(saida.deteccoes).encode()
                 self.send_response(200)
@@ -296,7 +318,10 @@ if args.saida_mjpeg:
             finally:
                 saida.clientes -= 1
 
-    _srv = ThreadingHTTPServer((args.saida_bind, args.saida_mjpeg), _H)
+    try:
+        _srv = ThreadingHTTPServer((args.saida_bind, args.saida_mjpeg), _H)
+    except OSError as e:
+        sys.exit(f"[saida] porta {args.saida_mjpeg} ocupada ({e}). Outro detector rodando? pkill -f detector_pc.py")
     _srv.daemon_threads = True
     threading.Thread(target=_srv.serve_forever, daemon=True).start()
     log(f"[saida] video anotado em http://{args.saida_bind}:{args.saida_mjpeg}/stream")
@@ -350,7 +375,6 @@ if not args.sem_janela:
     cv2.namedWindow(JANELA, cv2.WINDOW_NORMAL)
     cv2.resizeWindow(JANELA, args.largura_janela, int(args.largura_janela * 0.75))
 
-usar_yolo, usar_tag = True, True
 last_seq = -1
 n = 0
 t_proc = deque(maxlen=30)

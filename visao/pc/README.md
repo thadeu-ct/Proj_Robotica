@@ -41,6 +41,7 @@ Se a rede bloquear a porta 8080, o `iniciar.sh` passa o vídeo por um túnel SSH
    "tags": [{"id": 0, "dist_cm": 58.2, "angulo_deg": 3.1}]}
   ```
   `artifact` usa o nome do contrato; `null` quer dizer que a classe do modelo não é um artefato (hoje, o `icosaedro`).
+- `/controle?yolo=0|1&tag=0|1`: liga ou desliga **em tempo real** o YOLO e o uso/desenho das tags do Pi (sem parâmetros: só consulta). Resposta: `{"yolo": bool, "tag": bool}`. Com o YOLO desligado, o vídeo continua saindo (sem caixas) e o `/deteccoes` vem com `objetos` vazio. Para começar desligado: `--sem-yolo` / `--sem-tag`. Para desligar o **cálculo** da tag no Pi, use `GET http://PI:8080/tags/ligar?on=0`.
 - Por padrão escuta só em 127.0.0.1. Use `--saida-bind 0.0.0.0` para outras máquinas.
 
 ## Classes do modelo → artefatos do contrato

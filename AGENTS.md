@@ -30,10 +30,10 @@ A AprilTag roda **no Pi**, e não no Mac, para o controle autônomo não depende
 
 | Porta | Processo | Conteúdo |
 |---|---|---|
-| Pi :8080 | `camera_server.py` | `/stream` (MJPEG), `/frame.jpg`, `/status` (JSON, inclui o estado do H.264), `/tags` (JSON; `?depois=N` faz long-poll), `/calibrar?ref=CM`, `/zerar` |
+| Pi :8080 | `camera_server.py` | `/stream` (MJPEG), `/frame.jpg`, `/status` (JSON, inclui o estado do H.264 e `tags_on`), `/tags` (JSON; `?depois=N` faz long-poll), `/tags/ligar?on=0\|1`, `/calibrar?ref=CM`, `/zerar` |
 | Mac UDP :5000 | `ground_station/gs_video.py` | H.264 do Pi (contrato §4.1) |
 | Mac UDP :5001 / :5002 | cópias locais do relay | entrada do detector / do `ver_video.py` |
-| Mac :8091 | `detector_pc.py --saida-mjpeg 8091` | `/stream` (vídeo anotado), `/frame.jpg`, `/deteccoes` (JSON com `artifact` no nome do contrato) |
+| Mac :8091 | `detector_pc.py --saida-mjpeg 8091` | `/stream` (vídeo anotado), `/frame.jpg`, `/deteccoes` (JSON com `artifact` no nome do contrato), `/controle?yolo=0\|1&tag=0\|1` (liga/desliga em tempo real) |
 | Mac :8092 | `ground_station/ver_video.py` | vídeo cru, de reserva |
 | Mac :8000 | `dashboard/servidor.py` | tela da equipe |
 

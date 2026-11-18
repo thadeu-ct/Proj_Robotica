@@ -42,6 +42,7 @@ Opções principais do `camera_server.py`: `--tag-mm` (42), `--tag-familias` (25
 - `dist_cm`: distância do centro óptico da câmera ao centro da tag. `angulo_deg` positivo = tag à direita.
 - `x_cm` (lateral, + direita), `y_cm` (+ para baixo) e `z_cm` (para a frente) estão no referencial da câmera.
 - `GET /tags?depois=N` espera até sair um resultado mais novo que `N` (long-poll, até 1 s). Assim o cliente recebe cada quadro processado uma única vez.
+- `GET /tags/ligar?on=0|1` liga ou desliga a AprilTag **sem reiniciar** (desligada, não gasta CPU e o `/tags` devolve `{"ligado": false, "tags": []}`). Sem `on`, só consulta. Resposta: `{"tags_on": true|false}`; o `/status` também traz `tags_on`. Iniciado com `--sem-tags`, começa desligada.
 - `GET /calibrar?ref=50`, com UMA tag a 50 cm, ajusta a escala da distância e salva em `ajuste_distancia.json` (no Pi). `GET /zerar` desfaz o ajuste.
 
 ## H.264 (contrato, §4.1)
