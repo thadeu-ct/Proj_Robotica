@@ -12,6 +12,8 @@ Endpoints:
     GET  /api/estado     estado atual (JSON)
     POST /api/estado     atualiza o estado; manda so os campos que mudaram
     GET  /api/eventos    stream SSE usado pela pagina
+    POST /api/controle   {"yolo": true|false} ou {"tag": true|false}: liga/desliga o YOLO (detector do Mac)
+                         e a AprilTag (no Pi e no detector), sem cortar o video. O estado vai em "controle".
 
 Exemplo:
     curl -X POST localhost:8000/api/estado -d '{"bateria": 80, "modo": "AUTONOMO"}'
@@ -23,6 +25,7 @@ import json
 import os
 import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -31,6 +34,8 @@ p = argparse.ArgumentParser(description="Dashboard do robo")
 p.add_argument("--porta", type=int, default=8000)
 p.add_argument("--bind", default="0.0.0.0")
 p.add_argument("--duracao", type=float, default=240, help="duracao da tentativa em segundos (padrao 4 min)")
+p.add_argument("--detector", default="http://127.0.0.1:8091", help="detector_pc.py (--saida-mjpeg); '' desliga o botao YOLO")
+p.add_argument("--pi", default="http://192.168.1.70:8080", help="camera_server.py do Pi; '' desliga o botao AprilTag")
 args = p.parse_args()
 
 ACOES_TEMPO = ("iniciar", "pausar", "continuar", "zerar")
@@ -45,6 +50,7 @@ estado = {
     "pose": None,                    # {"x": m, "y": m, "rumo": graus}
     "video": {"vc": "", "vs": ""},   # URLs de MJPEG ou imagem
     "tempo": {"duracao": args.duracao, "restante": args.duracao, "rodando": False, "em": time.time()},
+    "controle": {"yolo": None, "tag": None},   # None = programa fora do ar (botao apagado)
 }
 versao = 0
 atualizado_em = {}                   # campo -> hora da ultima atualizacao
@@ -122,6 +128,62 @@ def instantaneo():
         }
 
 
+# --------------------------------------------------------------------------- botoes YOLO / AprilTag
+def pedir(url, timeout=2.0):
+    with urllib.request.urlopen(url, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def consultar_controle():
+    c = {"yolo": None, "tag": None}
+    if args.detector:
+        try:
+            c["yolo"] = bool(pedir(args.detector.rstrip("/") + "/controle").get("yolo"))
+        except (OSError, ValueError):
+            pass
+    if args.pi:   # a AprilTag e calculada no Pi: o estado que vale e o dele
+        try:
+            c["tag"] = bool(pedir(args.pi.rstrip("/") + "/tags/ligar").get("tags_on"))
+        except (OSError, ValueError):
+            pass
+    return c
+
+
+def aplicar_controle(pedido):
+    erros = []
+    if "yolo" in pedido:
+        try:
+            pedir("%s/controle?yolo=%d" % (args.detector.rstrip("/"), int(bool(pedido["yolo"]))))
+        except (OSError, ValueError) as e:
+            erros.append("detector: %s" % e)
+    if "tag" in pedido:   # desliga o calculo no Pi e o desenho no detector
+        on = int(bool(pedido["tag"]))
+        try:
+            pedir("%s/tags/ligar?on=%d" % (args.pi.rstrip("/"), on), timeout=5)
+        except (OSError, ValueError) as e:
+            erros.append("Pi: %s" % e)
+        try:
+            pedir("%s/controle?tag=%d" % (args.detector.rstrip("/"), on))
+        except (OSError, ValueError):
+            pass   # detector desligado: so o Pi importa
+    log("controle %s%s" % (json.dumps(pedido), (" (erro: %s)" % "; ".join(erros)) if erros else ""))
+    return erros
+
+
+def atualizar_controle():
+    c = consultar_controle()
+    with cond:
+        mudou = c != estado["controle"]
+    if mudou:
+        atualizar({"controle": c})
+
+
+def laco_controle():
+    while True:
+        atualizar_controle()
+        time.sleep(2)
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -165,6 +227,17 @@ class Handler(BaseHTTPRequestHandler):
             self.json(404, {"erro": "rota inexistente"})
 
     def do_POST(self):
+        if self.path.split("?")[0] == "/api/controle":
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                pedido = json.loads(self.rfile.read(n) or b"{}")
+                if not isinstance(pedido, dict) or not set(pedido) & {"yolo", "tag"}:
+                    raise ValueError('mande {"yolo": true|false} ou {"tag": true|false}')
+            except (ValueError, TypeError) as e:
+                return self.json(400, {"erro": str(e)})
+            erros = aplicar_controle(pedido)
+            atualizar_controle()
+            return self.json(502 if erros else 200, {"ok": not erros, "erros": erros, "controle": instantaneo()[1]["estado"]["controle"]})
         if self.path.split("?")[0] != "/api/estado":
             return self.json(404, {"erro": "rota inexistente"})
         try:
@@ -201,6 +274,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     srv = ThreadingHTTPServer((args.bind, args.porta), Handler)
     srv.daemon_threads = True
+    threading.Thread(target=laco_controle, daemon=True).start()
     log("dashboard em http://localhost:%d  (POST JSON em /api/estado)" % args.porta)
     try:
         srv.serve_forever()

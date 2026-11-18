@@ -83,6 +83,14 @@
   .rodape { grid-area: rodape; display: flex; align-items: center; gap: 2vmin; padding: 1vmin 1.6vmin;
     font-size: 1.7vmin; color: var(--fraco); }
   .rodape .msg { flex: 1; color: var(--verde); font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .alterna { font: inherit; font-size: 1.6vmin; font-weight: 700; letter-spacing: .06em; color: var(--fraco); background: none;
+    border: 1px solid var(--borda); border-radius: 99px; padding: .5vmin 1.4vmin; cursor: pointer; white-space: nowrap; }
+  .alterna::before { content: ""; display: inline-block; width: 1vmin; height: 1vmin; border-radius: 50%; margin-right: .7vmin;
+    background: var(--fraco); vertical-align: middle; }
+  .alterna.on { color: var(--verde); border-color: var(--verde); }
+  .alterna.on::before { background: var(--verde); }
+  .alterna.fora { opacity: .4; cursor: default; }
+  .alterna:disabled { opacity: .6; cursor: wait; }
   .ponto { width: 1.3vmin; height: 1.3vmin; border-radius: 50%; background: var(--vermelho); display: inline-block; margin-right: .6vmin; vertical-align: middle; }
   .ponto.ok { background: var(--verde); }
   .velho { opacity: .35; }
@@ -126,6 +134,8 @@
   <footer class="painel rodape">
     <span><span class="ponto" id="con"></span><span id="con-txt">desconectado</span></span>
     <span class="msg" id="msg"></span>
+    <button class="alterna" id="bt-yolo" data-alvo="yolo">YOLO</button>
+    <button class="alterna" id="bt-tag" data-alvo="tag">AprilTag</button>
     <span class="num" id="idade"></span>
   </footer>
 </main>
@@ -335,8 +345,31 @@ function desenharRodape() {
   $("idade").textContent = isFinite(i) ? `último dado há ${i < 1 ? "<1" : Math.round(i)} s` : "nenhum dado recebido";
 }
 
+// ---- botoes YOLO / AprilTag (o servidor repassa ao detector e ao Pi; o estado volta pelo SSE)
+function desenharControle() {
+  const c = snap.estado.controle || {};
+  for (const [alvo, nome] of [["yolo", "YOLO"], ["tag", "AprilTag"]]) {
+    const b = $("bt-" + alvo), v = c[alvo];
+    b.classList.toggle("on", v === true);
+    b.classList.toggle("fora", v == null);
+    b.textContent = nome + (v == null ? " (fora do ar)" : v ? " ligado" : " desligado");
+    b.title = v == null ? "programa nao respondeu" : "clique para " + (v ? "desligar" : "ligar");
+  }
+}
+document.querySelectorAll(".alterna").forEach(b => b.onclick = async () => {
+  const v = snap && (snap.estado.controle || {})[b.dataset.alvo];
+  if (v == null) return;
+  b.disabled = true;
+  try {
+    const r = await fetch("/api/controle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [b.dataset.alvo]: !v }) });
+    if (!r.ok) console.warn("controle", await r.text());
+  } catch (e) { console.warn("controle", e); }
+  b.disabled = false;
+});
+
 function desenharTudo() {
   if (!snap) return;
+  desenharControle();
   desenharModo(); desenharBateria(); desenharItens(); desenharVideos(); desenharMapa(); desenharRodape(); desenharTempo();
 }
 

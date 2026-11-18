@@ -42,3 +42,11 @@ Cada detecção pode trazer `artifact` (nome do contrato; é o que acende o íco
 A `caixa` é opcional: em pixels do vídeo ou normalizada (0 a 1). Se o vídeo já vier anotado, não mande `caixa`, senão aparecem caixas duplicadas.
 
 `GET /api/estado` devolve o estado atual.
+
+## Botões YOLO e AprilTag (rodapé)
+
+Ligam e desligam sem cortar o vídeo. O servidor repassa o clique por `POST /api/controle` (`{"yolo": true|false}` ou `{"tag": true|false}`):
+- **YOLO**: `detector_pc.py` em `--detector` (padrão `http://127.0.0.1:8091`, `/controle?yolo=`). Desligado, o vídeo continua, sem caixas.
+- **AprilTag**: o cálculo no Pi (`--pi`, padrão `http://192.168.1.70:8080`, `/tags/ligar?on=`) e o desenho no detector. Desligada, o Pi gasta ~40% de CPU, em vez de ~110%.
+
+O estado aparece no campo `controle` (`null` = programa fora do ar, botão apagado) e é consultado a cada 2 s. Atenção: qualquer pessoa na mesma rede que abrir o dashboard pode clicar nos botões.

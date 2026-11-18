@@ -14,7 +14,9 @@
 #   SEM_DETECTOR=1 ./iniciar_gs.sh      # dashboard mostra o POV cru (:8092)
 #   PI_IP=192.168.0.50 ./iniciar_gs.sh  # IP do Pi na rede da arena
 #   MOTORES=1 ./iniciar_gs.sh           # o agente do robo manda de verdade para o ESP32 (sem isso: simulado)
-#   SEM_MQTT=1 ./iniciar_gs.sh          # sem o agente do robo e sem o gs_mqtt
+#   SEM_MQTT=1 ./iniciar_gs.sh          # sem o agente do robo e sem o gs_mqtt (so o video)
+#   SEM_YOLO=1 SEM_TAG=1 ./iniciar_gs.sh # comeca com o YOLO e/ou a AprilTag desligados
+#                                        (os botoes do rodape do dashboard ligam e desligam sem cortar o video)
 #
 # O config_local.json (servidor, id, senha) vale para tudo: video, gs_mqtt e o agente do Pi (vai por scp).
 # --sem-servidor desliga tambem o MQTT (nao ha broker).
@@ -51,7 +53,7 @@ rodar() {  # nome, comando...
 }
 
 say "dashboard em http://localhost:8000"
-rodar dashboard python3 -u "$RAIZ/dashboard/servidor.py"
+rodar dashboard python3 -u "$RAIZ/dashboard/servidor.py" --pi "http://$PI_IP:8080"
 sleep 1
 
 say "relay de video (Mac $MEU_IP:5000)"
@@ -65,7 +67,7 @@ if [ -z "${SEM_PI:-}" ]; then
   PI_USER="$PI_USER" "$RAIZ/subir_pi.sh" "$PI_IP" || warn "nao consegui atualizar o Pi; seguindo com os arquivos que ja estao la"
   say "Pi $PI_USER@$PI_IP: camera_server com H.264 para $MEU_IP:5000"
   ssh -o ConnectTimeout=5 "$PI_USER@$PI_IP" \
-    "bash yolo/robotica/iniciar_servidor.sh 8080 --tag-mm $TAG_MM --tag-familias $TAG_FAMILIAS --h264 udp://$MEU_IP:5000" \
+    "bash yolo/robotica/iniciar_servidor.sh 8080 --tag-mm $TAG_MM --tag-familias $TAG_FAMILIAS ${SEM_TAG:+--sem-tags} --h264 udp://$MEU_IP:5000" \
     || warn "nao consegui iniciar o Pi; o relay fica esperando video em :5000"
 fi
 
@@ -88,7 +90,7 @@ fi
 VC="http://127.0.0.1:8092/stream"
 if [ -z "${SEM_DETECTOR:-}" ] && [ -x "$PY_DET" ]; then
   say "detector (YOLO) anotado em http://localhost:8091/stream"
-  rodar detector "$PY_DET" -u "$RAIZ/visao/pc/detector_pc.py" --pi "$PI_IP" --udp udp://127.0.0.1:5001 --saida-mjpeg 8091 --dashboard http://127.0.0.1:8000 --sem-janela
+  rodar detector "$PY_DET" -u "$RAIZ/visao/pc/detector_pc.py" --pi "$PI_IP" --udp udp://127.0.0.1:5001 --saida-mjpeg 8091 --dashboard http://127.0.0.1:8000 --sem-janela ${SEM_YOLO:+--sem-yolo} ${SEM_TAG:+--sem-tag}
   VC="http://127.0.0.1:8091/stream"
 fi
 curl -s -X POST localhost:8000/api/estado -d "{\"video\": {\"vc\": \"$VC\"}}" >/dev/null || warn "dashboard nao respondeu"
@@ -98,4 +100,5 @@ say "estado do relay:"
 tail -n 6 "$LOGS/gs_video.log" || true
 echo
 [ -f "$LOGS/gs_mqtt.pid" ] && { say "estado do MQTT:"; tail -n 4 "$LOGS/gs_mqtt.log" || true; echo; }
-say "pronto. Dashboard: http://localhost:8000 (F = tela cheia)  Controle: http://localhost:8001  Logs: $LOGS  Parar: $GS/parar_gs.sh"
+CONTROLE=""; [ -f "$LOGS/gs_mqtt.pid" ] && CONTROLE="  Controle: http://localhost:8001"
+say "pronto. Dashboard: http://localhost:8000 (F = tela cheia)$CONTROLE  Logs: $LOGS  Parar: $GS/parar_gs.sh"
