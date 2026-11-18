@@ -158,9 +158,22 @@ static void enviar_telemetria() {
 static void teste_bancada() {
   Serial.begin(115200);
   delay(500);
-  digitalWrite(PINO_NSLEEP, HIGH);
   const char* nome[2] = {"A (IN 12/13, enc 34/35)", "B (IN 18/19, enc 36/39)"};
   for (;;) {
+    // seguranca: nao gira nada ate alguem mandar uma letra pelo monitor serial
+    digitalWrite(PINO_NSLEEP, LOW);
+    while (Serial.available()) Serial.read();
+    uint32_t t_aviso = 0;
+    while (!Serial.available()) {
+      if (millis() - t_aviso > 3000) {
+        t_aviso = millis();
+        Serial.printf("[bancada] pronto. Encoders: A=%ld B=%ld. ROBO SUSPENSO? Envie qualquer letra para girar.\n",
+                      (long)ler_contagem(0), (long)ler_contagem(1));
+      }
+      delay(10);
+    }
+    while (Serial.available()) Serial.read();
+    digitalWrite(PINO_NSLEEP, HIGH);
     for (uint8_t m = 0; m < 2; m++) {
       for (int sentido = 1; sentido >= -1; sentido -= 2) {
         int32_t c0 = ler_contagem(m);
@@ -183,8 +196,7 @@ static void teste_bancada() {
     delay(10000);
     Serial.printf("  motor A: %ld contagens | motor B: %ld contagens (use em CONTAGENS_POR_VOLTA)\n",
                   (long)(ler_contagem(0) - a0), (long)(ler_contagem(1) - b0));
-    Serial.println("\nRepetindo em 5 s...");
-    delay(5000);
+    Serial.println("\nFim do ciclo. Para repetir, envie outra letra.");
   }
 }
 #endif
