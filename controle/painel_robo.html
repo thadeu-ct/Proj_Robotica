@@ -1,0 +1,515 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robô — painel de teste</title>
+<style>
+  :root { --fundo:#0f1216; --painel:#171c22; --borda:#2a323c; --texto:#e6e9ee; --fraco:#8b95a3;
+          --verde:#2fbf71; --vermelho:#e5484d; --amarelo:#f5a524; --azul:#3e8ed0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--fundo); color:var(--texto); font:14px/1.35 system-ui, -apple-system, sans-serif; }
+  header { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; padding:8px 14px; border-bottom:1px solid var(--borda);
+           position:sticky; top:0; background:var(--fundo); z-index:5; }
+  header h1 { font-size:16px; margin:0 8px 0 0; }
+  .chip { padding:2px 8px; border-radius:999px; border:1px solid var(--borda); font-size:12px; white-space:nowrap; }
+  .ok { background:#12331f; border-color:#1f6b40; color:#8ff0b4; }
+  .ruim { background:#3a1416; border-color:#7a2a2e; color:#ffb1b3; }
+  .aviso { background:#3a2a0c; border-color:#7a5a14; color:#ffd58a; }
+  .num { font-variant-numeric:tabular-nums; }
+  main { display:grid; grid-template-columns:minmax(320px, 1fr) minmax(380px, 1fr); gap:12px; padding:12px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  section { background:var(--painel); border:1px solid var(--borda); border-radius:10px; padding:12px; }
+  h2 { font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:var(--fraco); margin:0 0 8px; }
+  .camera { position:relative; background:#000; border-radius:8px; overflow:hidden; aspect-ratio:4/3; }
+  .camera img { width:100%; height:100%; object-fit:contain; display:block; }
+  .camera .sem { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center;
+                 padding:20px; color:var(--fraco); }
+  button { background:#232a33; color:var(--texto); border:1px solid #36404c; border-radius:7px; padding:7px 10px;
+           font:inherit; cursor:pointer; touch-action:manipulation; user-select:none; }
+  button:hover { border-color:#56657a; }
+  button:active, button.apertado { background:#34404e; }
+  button.grande { font-size:16px; padding:12px; width:100%; font-weight:600; }
+  button.ligado { background:#1d5c38; border-color:#2fbf71; }
+  button.perigo { background:#5c1d20; border-color:#e5484d; }
+  button.primario { background:#1c3f63; border-color:#3e8ed0; }
+  button:disabled { opacity:.45; cursor:default; }
+  .linha { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
+  .pad { display:grid; grid-template-columns:repeat(3, 64px); grid-template-rows:repeat(3, 56px); gap:6px; }
+  .pad button { font-size:20px; padding:0; }
+  .barras { flex:1; min-width:160px; }
+  .barra { height:10px; background:#222a33; border-radius:5px; position:relative; margin:3px 0 8px; }
+  .barra i { position:absolute; top:0; bottom:0; left:50%; background:var(--azul); border-radius:5px; }
+  .barra::after { content:""; position:absolute; left:50%; top:-2px; bottom:-2px; width:1px; background:#55606d; }
+  input[type=range] { width:100%; }
+  input[type=number], input[type=text] { background:#0f1318; color:var(--texto); border:1px solid #36404c; border-radius:6px;
+                                         padding:5px 7px; font:inherit; }
+  input[type=number] { width:86px; }
+  .abas { display:flex; gap:6px; margin-bottom:10px; }
+  .abas button.ativa { background:#1c3f63; border-color:#3e8ed0; }
+  .servo { border:1px solid var(--borda); border-radius:8px; padding:10px; margin-bottom:10px; }
+  .servo .topo { display:flex; justify-content:space-between; align-items:baseline; }
+  .servo .ang { font-size:22px; font-weight:600; }
+  .fraco { color:var(--fraco); font-size:12px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { border-bottom:1px solid #222a33; padding:4px 6px; text-align:left; vertical-align:top; }
+  tr.mudou td:first-child { color:var(--amarelo); }
+  .terminal { background:#0b0e12; border:1px solid var(--borda); border-radius:8px; height:220px; overflow:auto;
+              font:12px/1.4 ui-monospace, Menlo, monospace; padding:6px 8px; white-space:pre-wrap; }
+  .terminal .voce { color:#7cc4ff; } .terminal .painel { color:var(--amarelo); } .terminal .erro { color:#ff8f93; }
+  ol { margin:4px 0 8px 18px; padding:0; } ol li { margin:3px 0; }
+  kbd { border:1px solid #444; border-bottom-width:2px; border-radius:4px; padding:0 4px; font-size:11px; }
+  .oculto { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Robô — painel de teste</h1>
+  <span id="cConexao" class="chip">conectando…</span>
+  <span id="cMotores" class="chip">motores</span>
+  <span id="cBateria" class="chip num">bateria —</span>
+  <span id="cCorrente" class="chip num">— mA</span>
+  <span id="cTof" class="chip num">ToF —</span>
+  <span id="cRumo" class="chip num">rumo —</span>
+  <span id="cI2c" class="chip">I2C —</span>
+  <span id="cFalhas" class="chip oculto"></span>
+</header>
+
+<main>
+  <!-- ======================================================== esquerda: camera e direcao -->
+  <div>
+    <section>
+      <div class="camera"><img id="cam" alt="câmera"><div id="semCam" class="sem">Câmera fora do ar.<br>No Pi: <code>bash yolo/robotica/iniciar_servidor.sh 8080</code><br>(o <code>controle/painel.sh</code> já faz isso)</div></div>
+    </section>
+    <section style="margin-top:12px">
+      <h2>Dirigir</h2>
+      <div class="linha">
+        <button id="bLigar" class="grande">LIGAR MOTORES</button>
+      </div>
+      <div class="linha">
+        <button id="bParar" class="grande perigo">PARAR (espaço)</button>
+      </div>
+      <div class="linha" style="align-items:flex-start; gap:16px">
+        <div class="pad" id="pad">
+          <button data-d="1,1">↖</button><button data-d="1,0">▲</button><button data-d="1,-1">↗</button>
+          <button data-d="0,1">⟲</button><button data-d="0,0" disabled>■</button><button data-d="0,-1">⟳</button>
+          <button data-d="-1,1">↙</button><button data-d="-1,0">▼</button><button data-d="-1,-1">↘</button>
+        </div>
+        <div class="barras">
+          <div class="fraco">Velocidade <span id="tVel" class="num">40%</span> <span class="num" id="tVelMs"></span></div>
+          <input id="sVel" type="range" min="5" max="100" value="40">
+          <div class="fraco">Giro <span id="tGiro" class="num">40%</span> <span class="num" id="tGiroRs"></span></div>
+          <input id="sGiro" type="range" min="5" max="100" value="40">
+          <div class="fraco" style="margin-top:6px">Teclado: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> ou setas (segure) · <kbd>espaço</kbd> para · <kbd>O</kbd>/<kbd>F</kbd> garra</div>
+        </div>
+      </div>
+      <div class="linha num fraco" id="tEnviando">enviando v 0 m/s · w 0 rad/s</div>
+      <div class="num">
+        <div class="fraco">PWM motor A <span id="tPwmA">0</span></div><div class="barra"><i id="bPwmA"></i></div>
+        <div class="fraco">PWM motor B <span id="tPwmB">0</span></div><div class="barra"><i id="bPwmB"></i></div>
+        <div class="fraco" id="tRodas">rodas: —</div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ======================================================== direita: abas -->
+  <div>
+    <section>
+      <div class="abas">
+        <button data-aba="braco" class="ativa">Braço e garra</button>
+        <button data-aba="rodas">Rodas (calibrar)</button>
+        <button data-aba="params">Todos os parâmetros</button>
+      </div>
+
+      <!-- ---------------------------------------------------- braco -->
+      <div id="aba-braco">
+        <div class="linha">
+          <button id="bRepouso">Todos para o repouso</button>
+          <button id="bSoltar">Soltar todos</button>
+          <button id="bSalvar1" class="primario">Salvar calibração no ESP32</button>
+        </div>
+        <p class="fraco">Para achar os limites: <b>Liberar 0–180</b>, mova devagar com ±1/±5 até o batente seguro, clique <b>Marcar mín</b> / <b>Marcar máx</b>. No fim, <b>Salvar</b>. Sem salvar, vale só até desligar.</p>
+        <div id="servos"></div>
+      </div>
+
+      <!-- ---------------------------------------------------- rodas -->
+      <div id="aba-rodas" class="oculto">
+        <p class="fraco"><b>Robô suspenso, rodas no ar.</b> O teste liga um motor sozinho pelo tempo escolhido (não precisa ligar os motores). Use em ordem:</p>
+        <div class="linha">PWM do teste <input id="nPwmTeste" type="number" step="0.05" min="0.05" max="1" value="0.4">
+          tempo <input id="nSegTeste" type="number" step="0.5" min="0.1" max="5" value="1"> s</div>
+        <ol>
+          <li>Gire cada motor para <b>+</b>:
+            <div class="linha"><button data-teste="a,1">Motor A +</button><button data-teste="a,-1">Motor A −</button>
+              <button data-teste="b,1">Motor B +</button><button data-teste="b,-1">Motor B −</button></div>
+            Qual roda é a <b>esquerda</b>?
+            <label><input type="radio" name="mesq" value="0"> motor A</label>
+            <label><input type="radio" name="mesq" value="1"> motor B</label><br>
+            Com <b>+</b> a roda foi para <b>trás</b>? Marque para inverter:
+            <label><input type="checkbox" id="kInvA"> inverter A</label>
+            <label><input type="checkbox" id="kInvB"> inverter B</label>
+          </li>
+          <li>Acerte o sentido dos encoders sozinho: <button id="bCalibEnc">Calibrar encoders</button></li>
+          <li>Contagens por volta: <button id="bZerar">Zerar encoders</button>, gire a roda <b>1 volta</b> à mão e veja:
+            <span class="num" id="tEncVolta">A — · B —</span>
+            <button id="bUsarCprA">usar A</button><button id="bUsarCprB">usar B</button></li>
+          <li>Ligue os motores (à esquerda) e dirija. Robô puxando para um lado em malha aberta? Ajuste os ganhos:
+            <div class="linha">ganho A <input id="nGanhoA" type="number" step="0.02" min="0" max="2" data-param="ganho_a">
+              ganho B <input id="nGanhoB" type="number" step="0.02" min="0" max="2" data-param="ganho_b"></div></li>
+          <li>Roda só chia com PWM baixo? Aumente <b>zona_morta</b>:
+            <input type="number" step="0.02" min="0" max="0.8" data-param="zona_morta">
+            · limite de PWM <input type="number" step="0.05" min="0.05" max="1" data-param="duty_max"></li>
+          <li>Encoders OK nos dois? Troque para o PI:
+            <label><input type="radio" name="malha" value="0"> malha aberta (sem encoder)</label>
+            <label><input type="radio" name="malha" value="1"> PI (com encoder)</label></li>
+        </ol>
+        <div class="linha"><button id="bSalvar2" class="primario">Salvar no ESP32</button></div>
+      </div>
+
+      <!-- ---------------------------------------------------- parametros -->
+      <div id="aba-params" class="oculto">
+        <div class="linha">
+          <button id="bSalvar3" class="primario">Salvar no ESP32</button>
+          <button id="bRecarregar">Recarregar do ESP32</button>
+          <button id="bPadrao">Voltar ao padrão do firmware</button>
+          <button id="bExportar">Exportar valores</button>
+        </div>
+        <p class="fraco">Mudou aqui, vale na hora (Enter ou sair do campo). Amarelo = mudado e ainda não salvo.</p>
+        <textarea id="tExport" class="oculto" style="width:100%; height:120px; background:#0b0e12; color:var(--texto)"></textarea>
+        <table><thead><tr><th>parâmetro</th><th>valor</th><th>faixa · padrão</th><th>o que é</th></tr></thead>
+          <tbody id="tabParams"><tr><td colspan="4" class="fraco">esperando o ESP32…</td></tr></tbody></table>
+      </div>
+    </section>
+
+    <section style="margin-top:12px">
+      <h2>Terminal do ESP32</h2>
+      <div class="terminal" id="term"></div>
+      <div class="linha">
+        <input id="iCmd" type="text" placeholder="comando (ex.: servo 1 90, p duty_max 0.5, ajuda) + Enter" style="flex:1">
+        <button data-cmd="ajuda">ajuda</button><button data-cmd="info">info</button><button data-cmd="scan">scan I2C</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const NOMES = ["ombro", "cotovelo", "garra"];
+let E = null;                  // ultimo /api/estado
+let P = {}, META = {}, pv = -1;
+let logN = 0;
+const mudados = new Set();     // parametros mudados e nao salvos
+
+async function post(url, corpo) {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo || {}) });
+    return await r.json();
+  } catch (e) { return null; }
+}
+const cmd = (...cmds) => post("/api/cmd", { cmds });
+function setParam(nome, valor) {
+  if (valor === "" || isNaN(Number(valor))) return;
+  mudados.add(nome);
+  cmd(`p ${nome} ${Number(valor)}`);
+}
+function salvar() { cmd("salvar"); mudados.clear(); desenharTabela(); }
+
+// ------------------------------------------------------------------ camera
+const cam = $("cam");
+function abrirCamera() {
+  const url = (E && E.camera) || `http://${location.hostname}:8080/stream`;
+  cam.src = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now();
+}
+cam.onload = () => { $("semCam").style.display = "none"; };
+cam.onerror = () => { $("semCam").style.display = "flex"; setTimeout(abrirCamera, 3000); };
+
+// ------------------------------------------------------------------ direcao
+const segura = { f: 0, t: 0 };          // botoes da tela
+const teclas = new Set();
+function direcao() {
+  let f = segura.f, t = segura.t;
+  if (teclas.has("w") || teclas.has("arrowup")) f += 1;
+  if (teclas.has("s") || teclas.has("arrowdown")) f -= 1;
+  if (teclas.has("a") || teclas.has("arrowleft")) t += 1;
+  if (teclas.has("d") || teclas.has("arrowright")) t -= 1;
+  f = Math.max(-1, Math.min(1, f)); t = Math.max(-1, Math.min(1, t));
+  return { v: f * $("sVel").value / 100, w: t * $("sGiro").value / 100 };
+}
+let andando = false;
+setInterval(() => {
+  const d = direcao();
+  const mexe = d.v !== 0 || d.w !== 0;
+  if (mexe || andando) post("/api/vel", d);
+  andando = mexe;
+}, 100);
+document.querySelectorAll("#pad button[data-d]").forEach((b) => {
+  const [f, t] = b.dataset.d.split(",").map(Number);
+  const on = (e) => { e.preventDefault(); segura.f = f; segura.t = t; b.classList.add("apertado"); };
+  const off = () => { if (segura.f === f && segura.t === t) { segura.f = 0; segura.t = 0; } b.classList.remove("apertado"); };
+  b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off);
+  b.addEventListener("pointerleave", off); b.addEventListener("pointercancel", off);
+});
+function parar() { teclas.clear(); segura.f = segura.t = 0; post("/api/parar"); }
+$("bParar").onclick = parar;
+$("bLigar").onclick = () => post("/api/ligar", { on: !(E && E.ligado) });
+const emCampo = (e) => ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
+document.addEventListener("keydown", (e) => {
+  if (emCampo(e)) return;
+  const k = e.key.toLowerCase();
+  if (k === " ") { e.preventDefault(); return parar(); }
+  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) { e.preventDefault(); teclas.add(k); }
+  if (k === "o" && !e.repeat) cmd("garra abrir");
+  if (k === "f" && !e.repeat) cmd("garra fechar");
+});
+document.addEventListener("keyup", (e) => teclas.delete(e.key.toLowerCase()));
+window.addEventListener("blur", () => { teclas.clear(); segura.f = segura.t = 0; });
+for (const [s, t] of [["sVel", "tVel"], ["sGiro", "tGiro"]]) $(s).oninput = () => { $(t).textContent = $(s).value + "%"; atualizarMax(); };
+function atualizarMax() {
+  if (!E) return;
+  $("tVelMs").textContent = `(${(E.v_max * $("sVel").value / 100).toFixed(2)} m/s)`;
+  $("tGiroRs").textContent = `(${(E.w_max * $("sGiro").value / 100).toFixed(2)} rad/s)`;
+}
+
+// ------------------------------------------------------------------ abas
+document.querySelectorAll("[data-aba]").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("[data-aba]").forEach((x) => x.classList.toggle("ativa", x === b));
+  for (const a of ["braco", "rodas", "params"]) $("aba-" + a).classList.toggle("oculto", a !== b.dataset.aba);
+});
+
+// ------------------------------------------------------------------ servos
+const arrastando = [false, false, false];
+const ultimoEnvio = [0, 0, 0];
+function montarServos() {
+  const box = $("servos");
+  box.innerHTML = "";
+  for (let i = 0; i < 3; i++) {
+    const n = i + 1;
+    const d = document.createElement("div");
+    d.className = "servo";
+    d.innerHTML = `
+      <div class="topo"><div><b>S${n} ${NOMES[i]}</b> <span class="chip" id="sv${i}estado">—</span></div>
+        <div class="ang num" id="sv${i}ang">—</div></div>
+      <input type="range" id="sv${i}r" min="0" max="180" step="1" value="90">
+      <div class="fraco num" id="sv${i}lim">limites —</div>
+      <div class="linha">
+        <button data-d="-10">−10</button><button data-d="-1">−1</button>
+        <input type="number" id="sv${i}n" min="0" max="180" step="1">
+        <button data-d="1">+1</button><button data-d="10">+10</button>
+        <button id="sv${i}lig">Ligar</button><button id="sv${i}rep">Repouso</button>
+      </div>
+      <div class="linha">
+        <button data-m="min">Marcar mín</button><button data-m="max">Marcar máx</button><button data-m="rep">Marcar repouso</button>
+        <button id="sv${i}lib" title="s${n}_min=0 e s${n}_max=180 (na RAM)">Liberar 0–180</button>
+      </div>
+      ${i === 2 ? `<div class="linha"><button id="gAbrir" class="primario">Abrir garra (O)</button><button id="gFechar" class="primario">Fechar garra (F)</button>
+        <button data-m="aberta">Marcar aberta</button><button data-m="fechada">Marcar fechada</button></div>
+        <div class="fraco num" id="gPos">aberta — · fechada —</div>` : ""}`;
+    box.appendChild(d);
+    const r = $(`sv${i}r`), num = $(`sv${i}n`);
+    const enviar = (g, forcar) => {
+      g = Math.round(g * 10) / 10;
+      r.value = g; num.value = g;
+      const agora = Date.now();
+      if (forcar || agora - ultimoEnvio[i] > 80) { ultimoEnvio[i] = agora; cmd(`servo ${n} ${g}`); }
+    };
+    r.addEventListener("pointerdown", () => arrastando[i] = true);
+    r.addEventListener("pointerup", () => { arrastando[i] = false; enviar(Number(r.value), true); });
+    r.addEventListener("input", () => enviar(Number(r.value), false));
+    r.addEventListener("change", () => enviar(Number(r.value), true));
+    num.addEventListener("change", () => enviar(Number(num.value), true));
+    d.querySelectorAll("button[data-d]").forEach((b) => b.onclick = () => {
+      const st = E && E.status;
+      const base = st && st.servos_ligados[i] ? st.servos_graus[i] : Number(r.value);
+      enviar(base + Number(b.dataset.d), true);
+    });
+    d.querySelectorAll("button[data-m]").forEach((b) => b.onclick = () => {
+      const m = b.dataset.m;
+      mudados.add(m === "aberta" || m === "fechada" ? `garra_${m}` : `s${n}_${m}`);
+      cmd(`marcar ${n} ${m}`);
+    });
+    $(`sv${i}lig`).onclick = () => {
+      const lig = E && E.status && E.status.servos_ligados[i];
+      cmd(lig ? `servo ${n} off` : `servo ${n} ${r.value}`);
+    };
+    $(`sv${i}rep`).onclick = () => cmd(`servo ${n} ${P[`s${n}_rep`] ?? 90}`);
+    $(`sv${i}lib`).onclick = () => { cmd(`p s${n}_min 0`, `p s${n}_max 180`); mudados.add(`s${n}_min`); mudados.add(`s${n}_max`); };
+  }
+  $("gAbrir").onclick = () => cmd("garra abrir");
+  $("gFechar").onclick = () => cmd("garra fechar");
+}
+montarServos();
+$("bRepouso").onclick = () => cmd("repouso");
+$("bSoltar").onclick = () => cmd("servos off");
+["bSalvar1", "bSalvar2", "bSalvar3"].forEach((id) => $(id).onclick = salvar);
+
+function desenharServos() {
+  const st = E && E.status;
+  for (let i = 0; i < 3; i++) {
+    const n = i + 1, lo = P[`s${n}_min`], hi = P[`s${n}_max`], rep = P[`s${n}_rep`];
+    if (lo !== undefined) $(`sv${i}lim`).textContent = `limites ${lo}–${hi} graus · repouso ${rep} · pulso ${P[`s${n}_us0`]}–${P[`s${n}_us180`]} µs · vel ${P[`s${n}_vel`]} graus/s`;
+    if (!st) continue;
+    const lig = st.servos_ligados[i], g = st.servos_graus[i];
+    $(`sv${i}estado`).textContent = lig ? "ligado" : "solto";
+    $(`sv${i}estado`).className = "chip " + (lig ? "ok" : "");
+    $(`sv${i}ang`).textContent = lig ? g.toFixed(1) + "°" : "solto";
+    $(`sv${i}lig`).textContent = lig ? "Soltar" : "Ligar";
+    if (lig && !arrastando[i] && Date.now() - ultimoEnvio[i] > 600 && document.activeElement !== $(`sv${i}n`)) {
+      $(`sv${i}r`).value = g; $(`sv${i}n`).value = g;
+    }
+  }
+  if (P.garra_aberta !== undefined) $("gPos").textContent = `aberta ${P.garra_aberta}° · fechada ${P.garra_fechada}°`;
+}
+
+// ------------------------------------------------------------------ rodas
+document.querySelectorAll("[data-teste]").forEach((b) => b.onclick = () => {
+  const [m, s] = b.dataset.teste.split(",");
+  cmd(`motor ${m} ${(s * $("nPwmTeste").value).toFixed(2)} ${$("nSegTeste").value}`);
+});
+document.querySelectorAll("input[name=mesq]").forEach((r) => r.onchange = () => setParam("motor_esq", r.value));
+document.querySelectorAll("input[name=malha]").forEach((r) => r.onchange = () => setParam("malha", r.value));
+$("kInvA").onchange = () => setParam("inv_a", $("kInvA").checked ? 1 : 0);
+$("kInvB").onchange = () => setParam("inv_b", $("kInvB").checked ? 1 : 0);
+$("bCalibEnc").onclick = () => { mudados.add("inv_enc_a"); mudados.add("inv_enc_b"); cmd("calib_enc"); };
+$("bZerar").onclick = () => cmd("zerar");
+const encMotor = () => {          // telemetria vem por roda (esq/dir); aqui por motor (A/B)
+  const t = E && E.tel; if (!t) return [null, null];
+  return (P.motor_esq || 0) < 0.5 ? [t.enc_esq, t.enc_dir] : [t.enc_dir, t.enc_esq];
+};
+$("bUsarCprA").onclick = () => { const c = Math.abs(encMotor()[0] || 0); if (c > 50) setParam("cpr", c); };
+$("bUsarCprB").onclick = () => { const c = Math.abs(encMotor()[1] || 0); if (c > 50) setParam("cpr", c); };
+document.querySelectorAll("#aba-rodas input[data-param]").forEach((inp) => inp.onchange = () => setParam(inp.dataset.param, inp.value));
+
+function desenharRodas() {
+  const foco = document.activeElement;
+  document.querySelectorAll("#aba-rodas input[data-param]").forEach((inp) => {
+    if (inp !== foco && P[inp.dataset.param] !== undefined) inp.value = P[inp.dataset.param];
+  });
+  if (P.motor_esq !== undefined) document.querySelectorAll("input[name=mesq]").forEach((r) => r.checked = Number(r.value) === Math.round(P.motor_esq));
+  if (P.malha !== undefined) document.querySelectorAll("input[name=malha]").forEach((r) => r.checked = Number(r.value) === Math.round(P.malha));
+  if (P.inv_a !== undefined) $("kInvA").checked = P.inv_a > 0.5;
+  if (P.inv_b !== undefined) $("kInvB").checked = P.inv_b > 0.5;
+  const [a, b] = encMotor();
+  if (a !== null) $("tEncVolta").textContent = `A ${a} · B ${b}  (cpr atual ${P.cpr ?? "—"})`;
+}
+
+// ------------------------------------------------------------------ tabela de parametros
+function desenharTabela() {
+  const tb = $("tabParams");
+  const nomes = Object.keys(META);
+  if (!nomes.length) return;
+  const foco = document.activeElement;
+  if (tb.dataset.n != nomes.length) {
+    tb.innerHTML = "";
+    for (const n of nomes) {
+      const m = META[n];
+      const tr = document.createElement("tr");
+      tr.id = "pr_" + n;
+      tr.innerHTML = `<td><code>${n}</code></td><td><input type="number" step="any" min="${m.min}" max="${m.max}"></td>
+        <td class="fraco num">${m.min} … ${m.max}<br>padrão ${m.padrao}</td><td class="fraco">${m.ajuda}</td>`;
+      const inp = tr.querySelector("input");
+      inp.onchange = () => setParam(n, inp.value);
+      inp.onkeydown = (e) => { if (e.key === "Enter") inp.blur(); };
+      tb.appendChild(tr);
+    }
+    tb.dataset.n = nomes.length;
+  }
+  for (const n of nomes) {
+    const tr = $("pr_" + n), inp = tr.querySelector("input");
+    if (inp !== foco && P[n] !== undefined) inp.value = P[n];
+    tr.classList.toggle("mudou", mudados.has(n));
+  }
+}
+$("bRecarregar").onclick = () => cmd("params_info", "params");
+let padraoClicado = 0;
+$("bPadrao").onclick = () => {
+  if (Date.now() - padraoClicado > 3000) { padraoClicado = Date.now(); $("bPadrao").textContent = "Clique de novo para confirmar"; setTimeout(() => $("bPadrao").textContent = "Voltar ao padrão do firmware", 3000); return; }
+  padraoClicado = 0; cmd("padrao", "params"); Object.keys(META).forEach((n) => mudados.add(n));
+};
+$("bExportar").onclick = () => {
+  const t = $("tExport");
+  t.classList.remove("oculto");
+  t.value = "# valores do ESP32 em " + new Date().toLocaleString("pt-BR") + "\n" + Object.keys(P).map((n) => `${n}=${P[n]}`).join("\n");
+  t.select();
+};
+
+// ------------------------------------------------------------------ terminal
+const term = $("term");
+function anotar(linhas) {
+  const embaixo = term.scrollTop + term.clientHeight >= term.scrollHeight - 30;
+  for (const [, hora, origem, texto] of linhas) {
+    const div = document.createElement("div");
+    div.className = origem === "voce" ? "voce" : origem === "painel" ? "painel" : (/^erro|desconhecido|interrompido|sem sinal/i.test(texto) ? "erro" : "");
+    div.textContent = `${hora} ${origem === "voce" ? "> " : origem === "painel" ? "# " : ""}${texto}`;
+    term.appendChild(div);
+  }
+  while (term.childNodes.length > 600) term.removeChild(term.firstChild);
+  if (embaixo) term.scrollTop = term.scrollHeight;
+}
+$("iCmd").onkeydown = (e) => {
+  if (e.key !== "Enter") return;
+  const v = $("iCmd").value.trim();
+  if (v) cmd(v);
+  if (/^(p |salvar|padrao|marcar|calib)/.test(v)) { const m = v.match(/^p (\w+) /); if (m) mudados.add(m[1]); if (v === "salvar") mudados.clear(); }
+  $("iCmd").value = "";
+};
+document.querySelectorAll("[data-cmd]").forEach((b) => b.onclick = () => cmd(b.dataset.cmd));
+
+// ------------------------------------------------------------------ cabecalho e barras
+function chip(id, texto, classe) { const c = $(id); c.textContent = texto; c.className = "chip num " + (classe || ""); }
+function barra(id, txt, u) {
+  $(txt).textContent = (u >= 0 ? "+" : "") + u.toFixed(2);
+  const i = $(id), w = Math.min(1, Math.abs(u)) * 50;
+  i.style.width = w + "%"; i.style.left = (u >= 0 ? 50 : 50 - w) + "%";
+  i.style.background = Math.abs(u) > 0.95 ? "var(--vermelho)" : "var(--azul)";
+}
+function desenharTopo() {
+  const t = E.tel, st = E.status, velho = (x) => x === null || x > 1.0;
+  if (!E.conectado) chip("cConexao", "ESP32 desconectado (USB?)", "ruim");
+  else if (velho(E.idade_tel)) chip("cConexao", `${E.porta}: sem telemetria`, "aviso");
+  else chip("cConexao", E.simulado ? "ESP32 SIMULADO" : `ESP32 ok (${E.porta})`, E.simulado ? "aviso" : "ok");
+  const ponte = st && st.ponte_ligada;
+  chip("cMotores", E.ligado ? (st && st.teste_motor ? "TESTE DE MOTOR" : "MOTORES LIGADOS") : (st && st.teste_motor ? "TESTE DE MOTOR" : "motores desligados"),
+       E.ligado || (st && st.teste_motor) ? "ok" : "");
+  $("bLigar").textContent = E.ligado ? "MOTORES LIGADOS — clique para desligar" : "LIGAR MOTORES";
+  $("bLigar").classList.toggle("ligado", E.ligado);
+  if (t) {
+    chip("cBateria", t.bateria_v ? `bateria ${t.bateria_v.toFixed(2)} V` : "bateria —", t.falhas.includes("bateria_baixa") ? "ruim" : t.bateria_v ? "ok" : "");
+    chip("cTof", t.tof_cm ? `ToF ${t.tof_cm.toFixed(1)} cm` : "ToF —");
+    chip("cRumo", `rumo ${t.rumo_graus.toFixed(1)}°`);
+    const f = t.falhas.filter((x) => x !== "watchdog" || E.ligado);
+    $("cFalhas").classList.toggle("oculto", !f.length);
+    if (f.length) chip("cFalhas", "falhas: " + f.join(", "), "ruim");
+    $("tRodas").textContent = `rodas: esq ${t.v_esq_m_s.toFixed(2)} m/s (enc ${t.enc_esq}) · dir ${t.v_dir_m_s.toFixed(2)} m/s (enc ${t.enc_dir}) · modo ESP32 ${["ESPERA", "AUTONOMO", "MANUAL"][t.modo] ?? t.modo}`;
+  }
+  if (st) {
+    chip("cCorrente", `${st.corrente_ma} mA`);
+    const i = st.i2c, nomes = { pca9685: "PCA", ina219: "INA", mpu6050: "MPU", tof: "ToF" };
+    const faltam = Object.keys(i).filter((k) => !i[k]).map((k) => nomes[k]);
+    chip("cI2c", faltam.length ? "I2C sem: " + faltam.join(" ") : "I2C ok (4/4)", faltam.length ? "aviso" : "ok");
+    barra("bPwmA", "tPwmA", st.pwm_a); barra("bPwmB", "tPwmB", st.pwm_b);
+  }
+  $("tEnviando").textContent = `enviando v ${E.enviando.v} m/s · w ${E.enviando.w} rad/s` + (!E.ligado && (direcao().v || direcao().w) ? "  ← ligue os motores" : "");
+}
+
+// ------------------------------------------------------------------ laco principal
+async function atualizar() {
+  try {
+    const r = await fetch(`/api/estado?desde=${logN}`);
+    E = await r.json();
+    if (E.log.length) { anotar(E.log); logN = E.log_n; }
+    if (E.pv !== pv) {
+      const q = await (await fetch("/api/params")).json();
+      P = q.params; META = q.meta; pv = q.pv;
+      desenharTabela();
+    }
+    desenharTopo(); desenharServos(); desenharRodas(); atualizarMax();
+    if (!cam.src) abrirCamera();
+  } catch (e) {
+    chip("cConexao", "painel do Pi fora do ar", "ruim");
+  }
+  setTimeout(atualizar, 150);
+}
+atualizar();
+</script>
+</body>
+</html>

@@ -8,7 +8,7 @@ Rover de resgate da disciplina de Robótica (ENG4461). Este arquivo é o ponto d
 |---|---|---|
 | **Raspberry Pi 3B** (hostname `puc1`, Debian 13 trixie) | `visao/pi/camera_server.py`: captura, **AprilTag embarcada** (distância e ângulo), H.264 para a ground station e MJPEG opcional | `ssh puc@<IP>` (no lab: 192.168.1.70). Código em `~/yolo/robotica/`; Python 3.10 + OpenCV 5.0 em `~/yolo/.venv` |
 | **Mac** (ground station) | YOLO (`visao/pc/detector_pc.py`), relay de vídeo para o servidor da competição (`ground_station/`) e dashboard (`dashboard/`) | local |
-| **ESP32 DevKit** | motores LEGO NXT (DRV8833) com encoders, sensores I2C e servos da garra. Firmware de locomoção: `firmware/esp32_locomocao/` (PI por roda + protocolo), ligado ao Pi pela USB. **Compilado e testado no computador, ainda não no robô** | `firmware/`, `eletronica/` |
+| **ESP32 DevKit** | motores LEGO NXT (DRV8833) com encoders, servos do braço/garra (PCA9685 e GPIO 25/26/27) e sensores I2C (INA219, MPU-6050, VL53L0X). Firmware único: `firmware/esp32_locomocao/` (rodas em malha aberta ou PI, servos, sensores, comandos de texto, parâmetros na flash), ligado ao Pi pela USB. **Testado no computador; drivers I2C e servos ainda não no ESP32 real** | `firmware/`, `eletronica/` |
 
 A webcam (`USB2.0 PC CAMERA`, `/dev/video0`) só entrega YUYV (640x480 a 30 ou 15 fps). O Pi 3 tira cerca de 11 fps com a AprilTag rodando.
 
@@ -30,6 +30,7 @@ A AprilTag roda **no Pi**, e não no Mac, para o controle autônomo não depende
 
 | Porta | Processo | Conteúdo |
 |---|---|---|
+| Pi :8090 | `controle/painel_robo.py` | painel de teste: câmera, dirigir, braço/garra e calibração (`/api/estado`, `/api/vel`, `/api/ligar`, `/api/cmd`, `/api/params`) |
 | Pi :8080 | `camera_server.py` | `/stream` (MJPEG), `/frame.jpg`, `/status` (JSON, inclui o estado do H.264 e `tags_on`), `/tags` (JSON; `?depois=N` faz long-poll), `/tags/ligar?on=0\|1`, `/calibrar?ref=CM`, `/zerar` |
 | Mac UDP :5000 | `ground_station/gs_video.py` | H.264 do Pi (contrato §4.1) |
 | Mac UDP :5001 / :5002 | cópias locais do relay | entrada do detector / do `ver_video.py` |
@@ -44,7 +45,8 @@ A AprilTag roda **no Pi**, e não no Mac, para o controle autônomo não depende
 - **Só o Pi**: `ssh puc@<IP> 'bash yolo/robotica/iniciar_servidor.sh 8080 --tag-mm 42 --tag-familias 25h9 [--h264 udp://IP_DO_MAC:5000]'`. A saída aparece com `tmux attach -t cam` no Pi.
 - **Parar o Pi**: `visao/pc/parar.sh [IP]`.
 - **Atualizar o Pi** (tudo o que roda nele: visão, controle, agente MQTT): `./subir_pi.sh [IP]` (`--reiniciar` reinicia a câmera).
-- **Gravar o ESP32**: `firmware/gravar_esp32.sh` (USB do Mac) ou `firmware/gravar_esp32.sh --via-pi [IP]` (USB do Pi); `--bancada` para o teste do robô suspenso.
+- **Gravar o ESP32**: `firmware/gravar_esp32.sh` (USB do Mac) ou `firmware/gravar_esp32.sh --via-pi [IP]` (USB do Pi); `--monitor` abre o terminal de texto (460800).
+- **Testar e calibrar o robô pela tela** (sem MQTT): `controle/painel.sh [IP]` → `http://IP:8090`. Sem robô: `python3 controle/painel_robo.py --simulado`.
 
 Os arquivos que ficam em `~/yolo/robotica` no Pi são **cópias**: edite no repo e reenvie com `iniciar.sh` ou `scp`. Nunca edite direto no Pi.
 
@@ -61,7 +63,9 @@ Os arquivos que ficam em `~/yolo/robotica` no Pi são **cópias**: edite no repo
 | relay, WHIP e dashboard | `ground_station/`, `dashboard/` (ver `docs/ground_station.md`) |
 | tag alvo, distância de parada, ganhos do seguir a tag | `controle/config_seguir.json` |
 | formato dos quadros Pi↔ESP32 | `controle/protocolo_esp32.py` **e** `firmware/esp32_locomocao/protocolo.h` (mude os dois; `firmware/teste_host/rodar_testes.sh` confere) |
-| pinos, roda, bitola, ganhos e sentido dos motores | `firmware/esp32_locomocao/config.h` (pinos do padrão da eletrônica, `eletronica/Programação/DRV8833.ino`) |
+| pinos, endereços I2C, canais dos servos | `firmware/esp32_locomocao/config.h` (padrão da eletrônica, `eletronica/Programação/DRV8833.ino` e `PCA9685.ino`) |
+| sentido dos motores, roda, bitola, ganhos, limites dos servos, garra, bateria | **com o robô ligado**: painel (`controle/painel.sh`) ou `p nome valor` + `salvar` (fica na flash do ESP32). O padrão para um ESP32 novo fica em `firmware/esp32_locomocao/parametros.h` |
+| posições prontas do braço (competição) | `ground_station/config_gs.json` → `braco.presets` (ângulos dos servos S1, S2, S3, os mesmos do painel) |
 
 ## Convenções
 
@@ -81,10 +85,12 @@ Os arquivos que ficam em `~/yolo/robotica` no Pi são **cópias**: edite no repo
 - **Wi-Fi do Pi 3 ≈ 300 KB/s.** H.264 (~110 KB/s) e MJPEG juntos ficam no limite; sem o buffer de envio pequeno (`--sndbuf-kb`), o vídeo acumulava 3 s de atraso.
 - **O `sudo` do Pi pede senha**: o power save do Wi-Fi (`sudo iw wlan0 set power_save off`) precisa ser desligado à mão se o SSH começar a cair.
 
-## Estado (11/11/2026) e próximos passos
+## Estado (08/12/2026) e próximos passos
 
 - Feito e validado no Pi real: AprilTag embarcada (11 fps; distância bate com a trena), H.264 conforme o §4.1 (verificado pacote a pacote pelo relay), YOLO no Mac a cerca de 10 fps e nomes de artefato do contrato.
 - Feito, mas sem motores: `controle/seguir_tag.py` (tag alvo 0, para a 20 cm, tudo em `config_seguir.json`) e `controle/protocolo_esp32.py`, testados no Pi em modo simulado com a tag real.
 - Firmware do ESP32 feito (12/11): `firmware/esp32_locomocao/` com PI por roda a 100 Hz, encoders x4, protocolo do relatório, watchdog de 250 ms e telemetria a 50 Hz. Compila sem avisos para o ESP32 (core 3.3.12); protocolo e PI testados no computador.
-- **Próximo: primeiro teste no robô suspenso** com `MODO_BANCADA 1` (ver `firmware/README.md`). Confirmar o sentido dos motores e encoders, as contagens por volta (~720), o diâmetro da roda e a bitola; depois `seguir_tag.py --motores`. O padrão de pinos da eletrônica é o do `DRV8833.ino` (nSLEEP no GPIO 14); o relatório e o `pinout.md` divergem dele.
+- Bancada de 25/11 (robô suspenso, gravado pelo Pi): canal B do DRV8833 (GPIO 18/19 → OUT3/OUT4) e encoder B funcionam (~165 rpm a 100%); o canal A (GPIO 12/13 → OUT1/OUT2) não girou, mesmo com o ESP32 lendo IN1=1, IN2=0, EEP=1. Falta achar o defeito (fiação ou driver). Roda: 19,5 cm por volta.
+- Firmware completo (08/12): rodas em **malha aberta por padrão** (funciona sem encoder) ou PI, 3 servos com limites/velocidade, INA219, MPU-6050, VL53L0X, comandos de texto e 47 parâmetros salvos na flash; painel de teste no navegador (`controle/painel.sh`); agente MQTT repassa `cmd/gripper` e `cmd/arm`. Testado no computador (`firmware/teste_host/rodar_testes.sh`, `painel_robo.py --simulado`); **falta o ESP32 real**.
+- **Próximo**: roteiro do primeiro teste em `firmware/README.md` (I2C, sentido das rodas, encoders, limites de cada servo, salvar). Depois, exportar os valores calibrados para o padrão do `parametros.h` e preencher os presets do braço. O padrão de pinos da eletrônica é o do `DRV8833.ino` (nSLEEP no GPIO 14); o relatório e o `pinout.md` divergem dele.
 - Telemetria MQTT do contrato (§3): pendente (ground station).

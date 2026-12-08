@@ -11,6 +11,21 @@ camera_server.py (/tags) ──► seguir_tag.py ──CMD_VEL (v, w) pela seria
 | `seguir_tag.py` | Máquina de estados e controle proporcional. Por padrão roda **simulado** (só imprime). `--motores` manda direto pela serial; `--agente` manda ao agente MQTT, que é o dono da serial. |
 | `config_seguir.json` | **Todos os parâmetros**: tag alvo, distância de parada, tolerâncias, ganhos, limites, rampas, serial. Edite aqui. |
 | `protocolo_esp32.py` | Formato dos quadros Pi↔ESP32 (relatório §5.5). **Referência do firmware**: o ESP32 tem de seguir este arquivo. `python3 protocolo_esp32.py` roda o autoteste. |
+| `painel_robo.py` + `painel_robo.html` | **Painel de teste no navegador** (Pi :8090): câmera, dirigir no teclado, braço/garra e calibração de tudo (rodas, servos, sensores). É dono da serial: não roda junto com o agente MQTT nem com o `seguir_tag.py --motores`. |
+| `painel.sh` | No **Mac**: `controle/painel.sh [IP]` envia os arquivos, libera a serial, liga a câmera, sobe o painel no tmux `painel` do Pi e abre a página. `--parar` desliga. |
+
+## Painel de teste (dirigir e calibrar pela tela)
+
+```bash
+controle/painel.sh 192.168.1.70           # no Mac: abre http://192.168.1.70:8090
+python3 controle/painel_robo.py --simulado   # sem robô: ESP32 de mentira, para ver a página (http://localhost:8090)
+```
+
+- **Dirigir**: LIGAR MOTORES e WASD/setas (ou os botões da tela); espaço para. A página manda o comando a 10 Hz enquanto a tecla está apertada. O painel repassa como `CMD_VEL` a 20 Hz: sem comando por 0,3 s, v = w = 0; com a página fechada ou sem rede por 1,5 s, desliga os motores. O ESP32 ainda tem o watchdog dele (250 ms). Velocidade máxima: `--v-max 0.30` m/s e `--w-max 2.5` rad/s, vezes o controle deslizante.
+- **Braço e garra**: cada servo com slider, ±1/±10, ligar/soltar, repouso e **marcar mín/máx/repouso** (e aberta/fechada na garra).
+- **Rodas**: teste de cada motor, sentido, qual é a esquerda, calibração automática dos encoders, contagens por volta, ganhos, zona morta e malha aberta/PI.
+- **Todos os parâmetros**: tabela gerada pelo próprio firmware (`params_info`), com faixa, padrão e explicação. "Salvar no ESP32" grava na flash; "Exportar valores" gera a lista para virar o padrão em `firmware/esp32_locomocao/parametros.h`.
+- **Terminal**: qualquer comando de texto do firmware (`ajuda` lista; tabela em `firmware/README.md`).
 
 ## Uso (no Pi)
 

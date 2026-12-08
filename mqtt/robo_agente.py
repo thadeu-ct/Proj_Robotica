@@ -33,7 +33,9 @@ Entrada UDP do controle autonomo (um JSON por pacote, a cada passo do controle):
     {"bateria": {"v": 7.8, "pct": 70, "i": 1.2}}        # leitura de bateria vinda de outro processo
 """
 import argparse
+import collections
 import json
+import math
 import os
 import signal
 import socket
@@ -206,6 +208,8 @@ class Agente:
         self.seq = 0
         self.saida = SaidaSerial(args.serial, args.baud) if args.motores else SaidaSimulada()
         self.dec = proto.Decodificador()
+        self.junta = proto.JuntaRespostas()
+        self.fila_texto = collections.deque()   # garra/braco -> TEXTO para o ESP32
         self.base = "rover/%s/" % args.id
 
         self.c = mqtt.Client(CallbackAPIVersion.VERSION2, client_id=args.id, protocol=mqtt.MQTTv311)
@@ -281,8 +285,26 @@ class Agente:
                     self.trocar_estado(s)
                 else:
                     log("cmd/state invalido: %r" % d.get("state"))
-            elif cmd in ("arm", "gripper"):
-                log("cmd/%s %s (o ESP32 ainda nao tem quadro para isso)" % (cmd, json.dumps(d)))
+            elif cmd == "gripper":
+                acao = str(d.get("action", "")).lower()
+                if acao in ("open", "close"):
+                    self.fila_texto.append("garra abrir" if acao == "open" else "garra fechar")
+                    log("garra: %s" % acao)
+                else:
+                    log("cmd/gripper invalido: %r" % d.get("action"))
+            elif cmd == "arm":
+                # joints = angulos dos SERVOS em graus (S1 ombro, S2 cotovelo, S3 garra), na mesma escala do
+                # painel_robo / comando "servo". O ESP32 limita cada um ao s<N>_min..s<N>_max calibrado.
+                juntas = d.get("joints") or []
+                try:
+                    g = [float(x) for x in juntas[:3]]
+                except (TypeError, ValueError):
+                    g = []
+                if g and all(math.isfinite(x) for x in g):
+                    self.fila_texto.append("braco " + " ".join("%.1f" % x for x in g))
+                    log("braco: %s%s" % (g, " (%s)" % d["preset"] if d.get("preset") else ""))
+                else:
+                    log("cmd/arm sem joints validos: %s" % json.dumps(d))
             else:
                 log("cmd/%s desconhecido" % cmd)
 
@@ -360,9 +382,16 @@ class Agente:
             if mandar_modo:
                 self.enviar(proto.montar_modo(modo_esp, self.prox_seq()), "MODE %s" % nome_esp)
             self.enviar(proto.montar_cmd_vel(v, w, self.prox_seq()), "CMD_VEL v=%.2f m/s w=%.2f rad/s" % (v, w))
+            if self.fila_texto:                    # garra/braco: comando de texto do firmware (um por ciclo)
+                c = self.fila_texto.popleft()
+                self.enviar(proto.montar_texto(c, self.prox_seq()), "TEXTO %s" % c)
             for tipo, _seq, carga in self.dec.alimentar(self.ler()):
                 if tipo == proto.TELEMETRIA:
                     self.telemetria_esp32(carga)
+                elif tipo == proto.RESPOSTA:
+                    linha = self.junta.alimentar(carga)
+                    if linha:
+                        log("ESP32: %s" % linha)
             prox += periodo
             time.sleep(max(0.0, prox - time.monotonic()))
         self.enviar(proto.montar_cmd_vel(0, 0, self.prox_seq()), "CMD_VEL v=0.00 m/s w=0.00 rad/s")

@@ -18,4 +18,6 @@ python3 robo_agente.py --motores       # manda para o ESP32 (serial/baud de cont
 
 Quem manda a velocidade: no **MANUAL**, o `cmd/vel` da GS; no **AUTONOMO**, o `controle/seguir_tag.py --agente` por UDP em `127.0.0.1:8095` (`{"v", "w", "estado"}`), traduzindo o estado para o contrato pelo `config_robo.json`.
 
+Garra e braço: `cmd/gripper` (open/close) vira o comando de texto `garra abrir/fechar` e `cmd/arm` (`joints` em graus dos servos S1, S2, S3) vira `braco G1 G2 G3`; o ESP32 limita cada servo à faixa calibrada.
+
 Com o ESP32: o agente manda o MODE na hora em que muda e a cada 1 s (o ESP32 começa em ESPERA e cai para ESPERA no watchdog), e ESPERA quando fica sem broker ou sem a GS. Bateria de 0 mV conta como "sem leitura".

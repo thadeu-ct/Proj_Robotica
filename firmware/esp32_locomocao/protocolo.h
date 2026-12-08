@@ -8,6 +8,15 @@
 // CMD_VEL  0x01  carga: int16 v [mm/s], int16 w [mrad/s] (w > 0 = esquerda)
 // MODE     0x03  carga: uint8 (0 ESPERA, 1 AUTONOMO, 2 MANUAL)
 // HEARTBEAT 0x04 carga vazia
+// TEXTO    0x10  carga: comando de texto ASCII (ex.: "servo 1 90", "p duty_max 0.5", "ajuda"), sem '\n'
+// RESPOSTA 0x90 (ESP32 -> Pi) carga: uma linha de texto ASCII de resposta (sem '\n'). Linha longa vai em
+//         pedacos de 64 bytes; o ultimo pedaco tem menos de 64 (pode ter 0): pedaco de 64 = "continua".
+// STATUS   0x82 (ESP32 -> Pi, 5 Hz), 21 bytes "<hhhBhhhBBHI":
+//         servo1..3 (int16, decimos de grau da posicao atual), servos ligados (uint8, bit i = servo i+1),
+//         corrente (int16 mA, INA219), pwm_a, pwm_b (int16, por mil, com sinal, motor A e B),
+//         i2c (uint8: bit0 PCA9685, bit1 INA219, bit2 MPU-6050, bit3 ToF),
+//         flags (uint8: bit0 malha fechada, bit1 teste de motor rodando, bit2 ponte H ligada),
+//         erros_crc (uint16), tempo ligado (uint32 ms)
 // TELEMETRIA 0x81 (ESP32 -> Pi), 20 bytes "<iihhHBBhH":
 //         enc_esq, enc_dir (int32), v_esq, v_dir (int16 mm/s), bateria (uint16 mV),
 //         modo (uint8), falhas (uint8: bit0 watchdog, bit1 bateria baixa, bit2 driver, bit3 i2c),
@@ -19,11 +28,14 @@
 
 namespace proto {
 
-const uint8_t CMD_VEL = 0x01, ARM_POSE = 0x02, MODE = 0x03, HEARTBEAT = 0x04, TELEMETRIA = 0x81;
+const uint8_t CMD_VEL = 0x01, ARM_POSE = 0x02, MODE = 0x03, HEARTBEAT = 0x04, TEXTO = 0x10;
+const uint8_t TELEMETRIA = 0x81, STATUS = 0x82, RESPOSTA = 0x90;
 const uint8_t MODO_ESPERA = 0, MODO_AUTONOMO = 1, MODO_MANUAL = 2;
 const uint8_t MAX_CARGA = 64;
 const uint8_t FALHA_WATCHDOG = 1 << 0, FALHA_BATERIA = 1 << 1, FALHA_DRIVER = 1 << 2, FALHA_I2C = 1 << 3;
-const size_t TAM_TELEMETRIA = 20;
+const size_t TAM_TELEMETRIA = 20, TAM_STATUS = 21;
+const uint8_t I2C_PCA = 1 << 0, I2C_INA = 1 << 1, I2C_MPU = 1 << 2, I2C_TOF = 1 << 3;
+const uint8_t FLAG_MALHA_FECHADA = 1 << 0, FLAG_TESTE = 1 << 1, FLAG_PONTE = 1 << 2;
 
 inline uint16_t crc16(const uint8_t* d, size_t n, uint16_t crc = 0xFFFF) {
   for (size_t i = 0; i < n; i++) {
@@ -111,6 +123,20 @@ inline void carga_telemetria(uint8_t* c, int32_t enc_esq, int32_t enc_dir, float
   c[15] = falhas;
   poe_u16(c + 16, (uint16_t)sat16(rumo_graus * 100.0f));
   poe_u16(c + 18, tof_mm);
+}
+
+// Carga do STATUS (21 bytes, mesma ordem do struct "<hhhBhhhBBHI" do Python).
+inline void carga_status(uint8_t* c, const float servo_graus[3], uint8_t servos_ligados, float corrente_ma,
+                         float pwm_a, float pwm_b, uint8_t i2c, uint8_t flags, uint16_t erros_crc, uint32_t ms) {
+  for (int i = 0; i < 3; i++) poe_u16(c + 2 * i, (uint16_t)sat16(servo_graus[i] * 10.0f));
+  c[6] = servos_ligados;
+  poe_u16(c + 7, (uint16_t)sat16(corrente_ma));
+  poe_u16(c + 9, (uint16_t)sat16(pwm_a * 1000.0f));
+  poe_u16(c + 11, (uint16_t)sat16(pwm_b * 1000.0f));
+  c[13] = i2c;
+  c[14] = flags;
+  poe_u16(c + 15, erros_crc);
+  poe_i32(c + 17, (int32_t)ms);
 }
 
 }  // namespace proto

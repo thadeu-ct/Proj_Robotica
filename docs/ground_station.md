@@ -118,8 +118,8 @@ Ainda não testados no servidor real: Last Will por queda (só a saída limpa), 
 ## Pendências
 
 
-- **ESP32**: o firmware existe (`firmware/esp32_locomocao/`), mas ainda não foi ligado ao Pi. O agente já segue o comportamento dele, testado com um ESP32 falso numa pty: manda o MODE na hora e de novo a cada 1 s (o ESP32 começa em ESPERA, ignora CMD_VEL em ESPERA e cai para ESPERA no watchdog de 250 ms), manda ESPERA sem o broker ou sem a GS por 1 s, não publica bateria de 0 mV e acha a serial sozinho (`/dev/serial/by-id`, `ttyUSB*`, `ttyACM*`), reabrindo se o cabo cair. `cmd/arm` e `cmd/gripper` só aparecem no log até haver quadro para eles.
+- **ESP32**: o firmware existe (`firmware/esp32_locomocao/`), mas ainda não foi ligado ao Pi. O agente já segue o comportamento dele, testado com um ESP32 falso numa pty: manda o MODE na hora e de novo a cada 1 s (o ESP32 começa em ESPERA, ignora CMD_VEL em ESPERA e cai para ESPERA no watchdog de 250 ms), manda ESPERA sem o broker ou sem a GS por 1 s, não publica bateria de 0 mV e acha a serial sozinho (`/dev/serial/by-id`, `ttyUSB*`, `ttyACM*`), reabrindo se o cabo cair. `cmd/gripper` vira `garra abrir/fechar` e `cmd/arm` vira `braco G1 G2 G3` (quadro TEXTO; ângulos dos servos, limitados no ESP32).
 - **Bateria**: vem da TELEMETRIA do ESP32. Para publicar a %, preencher `bateria_v_vazia` e `bateria_v_cheia` em `mqtt/config_robo.json` (confirmar a bateria com a eletrônica).
-- **Braço**: posições prontas em `ground_station/config_gs.json` → `braco.presets`.
+- **Braço**: posições prontas em `ground_station/config_gs.json` → `braco.presets`, em ângulos dos servos (S1 ombro, S2 cotovelo, S3 garra), os mesmos do painel de teste (`controle/painel.sh`). Medir no painel e preencher.
 - **Perda no Wi‑Fi do Pi 3**: às vezes aparecem riscos até o próximo keyframe; vale testar no Wi‑Fi da arena.
 - **Pacote de referência** (`referencia/`: `gs_relay.py`, `robo_video.py`, `robo_agente.py`, `sim_rover.py`): não está no repo. Se a organização mandar, rodar o `sim_rover.py` contra a nossa GS.

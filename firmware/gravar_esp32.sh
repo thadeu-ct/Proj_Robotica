@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Grava o firmware de locomocao (firmware/esp32_locomocao) no ESP32. Tudo num comando.
+# Grava o firmware do robo (firmware/esp32_locomocao: rodas, servos e sensores) no ESP32. Tudo num comando.
 #
 #   firmware/gravar_esp32.sh                    ESP32 no USB deste computador: compila e grava (modo normal)
-#   firmware/gravar_esp32.sh --bancada          grava o TESTE DE BANCADA e abre o monitor (115200). Robo SUSPENSO!
+#   firmware/gravar_esp32.sh --monitor          grava e abre o terminal de texto (460800): "ajuda", "motor a 0.4 1"...
 #   firmware/gravar_esp32.sh --porta /dev/cu.usbserial-0001    escolhe a porta (padrao: detecta sozinho)
 #   firmware/gravar_esp32.sh --via-pi [IP]      ESP32 ligado no USB do Pi: compila aqui e grava pelo Pi (esptool)
-#   firmware/gravar_esp32.sh --via-pi 192.168.1.70 --bancada
+#   firmware/gravar_esp32.sh --via-pi 192.168.1.70 --monitor
+# Depois de gravar, o jeito facil de testar e calibrar e a pagina: controle/painel.sh [IP]
 #   firmware/gravar_esp32.sh --so-compilar      so confere se compila
 #
 # Precisa do arduino-cli com o core esp32 (neste Mac: ~/.local/bin/arduino-cli, core 3.3.12).
@@ -26,7 +27,7 @@ die()  { printf '\033[1;31m[erro] %s\033[0m\n' "$*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --bancada) BANCADA=1 ;;
+    --monitor|--bancada) BANCADA=1 ;;   # --bancada: nome antigo
     --porta) PORTA="$2"; shift ;;
     --via-pi) VIA_PI="${PI_IP:-192.168.1.70}"; if [ $# -gt 1 ] && [[ "$2" != --* ]]; then VIA_PI="$2"; shift; fi ;;
     --so-compilar) SO_COMPILAR=1 ;;
@@ -42,10 +43,8 @@ done
 # ---------------------------------------------------------------- compilar
 SAIDA="$(mktemp -d)"
 trap 'rm -rf "$SAIDA"' EXIT
-FLAGS=""
-[ "$BANCADA" = 1 ] && FLAGS="-DMODO_BANCADA=1"
-say "Compilando ($([ "$BANCADA" = 1 ] && echo 'TESTE DE BANCADA' || echo 'modo normal'))"
-"$CLI" compile --fqbn "$FQBN" --build-property "compiler.cpp.extra_flags=$FLAGS" --output-dir "$SAIDA" "$SKETCH" \
+say "Compilando"
+"$CLI" compile --fqbn "$FQBN" --output-dir "$SAIDA" "$SKETCH" \
   | grep -E "Sketch uses|Global variables" || die "falhou ao compilar"
 [ "$SO_COMPILAR" = 1 ] && { say "Compilou. Nada foi gravado (--so-compilar)."; exit 0; }
 
@@ -59,7 +58,7 @@ if [ -n "$VIA_PI" ]; then
   python3 -c "import sys; d=open(sys.argv[1],'rb').read().rstrip(b'\xff'); d+=b'\xff'*(-len(d)%4); open(sys.argv[2],'wb').write(d)" \
     "$SAIDA/esp32_locomocao.ino.merged.bin" "$SAIDA/firmware.bin"
   scp -q "$SAIDA/firmware.bin" "$DEST:/tmp/esp32_locomocao.bin"
-  # o script remoto vai como ARQUIVO (nao pela entrada padrao): o monitor do teste de bancada precisa do teclado
+  # o script remoto vai como ARQUIVO (nao pela entrada padrao): o terminal (--monitor) precisa do teclado
   cat > "$SAIDA/gravar_no_pi.sh" <<'REMOTO'
 set -u
 PY="$HOME/yolo/.venv/bin/python"
@@ -74,16 +73,18 @@ echo "   porta: $PORTA"
 # quem estiver usando a serial (agente MQTT, seguir_tag) precisa soltar a porta para gravar
 if tmux has-session -t mqtt 2>/dev/null; then echo "   parando o agente MQTT (tmux mqtt) para liberar a serial"; tmux kill-session -t mqtt; fi
 pkill -f '[s]eguir_tag.py' && echo "   parei o seguir_tag.py" || true
+if tmux has-session -t painel 2>/dev/null; then echo "   parando o painel (tmux painel) para liberar a serial"; tmux kill-session -t painel; fi
+pkill -f '[p]ainel_robo.py' || true
 sleep 0.5
 "$PY" -m esptool --chip esp32 --port "$PORTA" --baud 460800 write_flash 0x0 /tmp/esp32_locomocao.bin || exit 1
 echo "   gravado."
 if [ "$BANCADA" = 1 ]; then
-  echo "   monitor do teste de bancada (115200). Sair: Ctrl+]"
+  echo "   terminal do ESP32 (460800). Digite ajuda. Sair: Ctrl+]"
   sleep 1
-  "$PY" -m serial.tools.miniterm "$PORTA" 115200
+  "$PY" -m serial.tools.miniterm --eol LF "$PORTA" 460800
 else
-  echo "   pronto. Para seguir a tag: cd ~/yolo/robotica/controle && python3 seguir_tag.py --motores"
-  echo "   (ou o agente MQTT: MOTORES=1 ground_station/iniciar_gs.sh no Mac)"
+  echo "   pronto. Testar e calibrar: no Mac, controle/painel.sh (pagina com camera, rodas e servos)"
+  echo "   (competicao: MOTORES=1 ground_station/iniciar_gs.sh no Mac)"
 fi
 REMOTO
   scp -q "$SAIDA/gravar_no_pi.sh" "$DEST:/tmp/gravar_no_pi.sh"
@@ -108,8 +109,8 @@ say "Gravando em $PORTA"
 "$CLI" upload --fqbn "$FQBN" -p "$PORTA" --input-dir "$SAIDA" "$SKETCH" || die "falhou ao gravar (segure o botao BOOT do ESP32 ao comecar, se precisar)"
 say "Gravado."
 if [ "$BANCADA" = 1 ]; then
-  say "Monitor do teste de bancada (115200). Sair: Ctrl+C"
+  say "Terminal do ESP32 (460800). Digite ajuda. Sair: Ctrl+C"
   sleep 1
-  exec "$CLI" monitor -p "$PORTA" --config baudrate=115200
+  exec "$CLI" monitor -p "$PORTA" --config baudrate=460800
 fi
-echo "Agora ligue o ESP32 no USB do Pi e rode no Pi: python3 ~/yolo/robotica/controle/seguir_tag.py --motores"
+echo "Agora ligue o ESP32 no USB do Pi e rode no Mac: controle/painel.sh (pagina de teste e calibracao)"

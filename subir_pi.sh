@@ -8,7 +8,7 @@
 #                                    para a cadeia da competicao use ground_station/iniciar_gs.sh)
 #
 # O que vai:  visao/pi/  -> ~/yolo/robotica/          (camera_server, apriltag_pi, iniciar_servidor, calibracao)
-#             controle/  -> ~/yolo/robotica/controle/ (seguir_tag, protocolo_esp32, config_seguir)
+#             controle/  -> ~/yolo/robotica/controle/ (seguir_tag, protocolo_esp32, config_seguir, painel_robo)
 #             mqtt/      -> ~/yolo/robotica/mqtt/     (robo_agente, config_robo + config_local da ground station)
 # Os modelos do YOLO nao vao: o YOLO roda no Mac.
 set -euo pipefail
@@ -34,7 +34,9 @@ ssh -o ConnectTimeout=6 "$DEST" true </dev/null || die "nao conectou em $DEST. M
 
 VISAO=("$RAIZ/visao/pi/camera_server.py" "$RAIZ/visao/pi/apriltag_pi.py" "$RAIZ/visao/pi/iniciar_servidor.sh" "$RAIZ/visao/pi/camera_lab.json")
 [ -f "$RAIZ/visao/pi/camera_pi.json" ] && VISAO+=("$RAIZ/visao/pi/camera_pi.json")
-CONTROLE=("$RAIZ/controle/seguir_tag.py" "$RAIZ/controle/protocolo_esp32.py" "$RAIZ/controle/config_seguir.json")
+CONTROLE=("$RAIZ/controle/seguir_tag.py" "$RAIZ/controle/protocolo_esp32.py" "$RAIZ/controle/config_seguir.json"
+          "$RAIZ/controle/painel_robo.py" "$RAIZ/controle/painel_robo.html"
+          "$RAIZ/firmware/esp32_locomocao/parametros.h")   # parametros.h: so para o painel_robo.py --simulado
 MQTT=("$RAIZ/mqtt/robo_agente.py" "$RAIZ/mqtt/config_robo.json")
 
 say "Enviando visao (${#VISAO[@]}), controle (${#CONTROLE[@]}) e mqtt (${#MQTT[@]} arquivos)"
@@ -52,7 +54,7 @@ ssh "$DEST" 'bash -s' <<'REMOTO'
 set -u
 cd ~/yolo/robotica
 ok=1
-for f in camera_server.py apriltag_pi.py controle/seguir_tag.py controle/protocolo_esp32.py mqtt/robo_agente.py; do
+for f in camera_server.py apriltag_pi.py controle/seguir_tag.py controle/protocolo_esp32.py controle/painel_robo.py mqtt/robo_agente.py; do
   python3 -m py_compile "$f" 2>/dev/null && echo "   ok   $f" || { echo "   ERRO $f"; ok=0; }
 done
 python3 controle/protocolo_esp32.py >/dev/null && echo "   ok   autoteste do protocolo" || { echo "   ERRO autoteste do protocolo"; ok=0; }
@@ -71,6 +73,7 @@ cat <<FIM
 
 Pronto. No Pi ($DEST):
   camera + tag:        bash yolo/robotica/iniciar_servidor.sh 8080          (ou ./subir_pi.sh --reiniciar)
+  painel de teste:     no Mac, controle/painel.sh $PI_IP   (camera + dirigir + servos + calibracao, porta 8090)
   seguir a tag:        cd ~/yolo/robotica/controle && python3 seguir_tag.py             (simulado)
                        python3 seguir_tag.py --motores                                   (ESP32 no USB)
   cadeia completa:     no Mac, PI_IP=$PI_IP ground_station/iniciar_gs.sh  (MOTORES=1 para mover de verdade)

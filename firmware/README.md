@@ -1,67 +1,91 @@
-# firmware — ESP32 da locomoção
+# firmware — ESP32 do robô (rodas, braço/garra e sensores)
 
-O ESP32 recebe do Pi a velocidade desejada (v, w), converte em velocidade de cada roda e controla as duas com um **PI a 100 Hz** usando os encoders dos motores NXT. Ele devolve telemetria a 50 Hz. Com isso, o robô **vai até a AprilTag**: o `controle/seguir_tag.py` (no Pi) decide v e w, e este firmware faz as rodas obedecerem.
+Um firmware só para toda a eletrônica do ESP32. Ele recebe do Pi a velocidade (v, w) e comandos de texto, e devolve telemetria. **Tudo o que se calibra muda com o robô ligado**, pela página do Pi ou por texto, e fica salvo na flash do ESP32. Não precisa recompilar para calibrar.
 
 ```
-Pi: camera_server (/tags) -> seguir_tag.py ou mqtt/robo_agente.py --CMD_VEL/MODE pela USB--> ESP32
-ESP32: cinemática inversa -> PI por roda (100 Hz, encoders x4) -> DRV8833 -> motores NXT
-ESP32 --TELEMETRIA (50 Hz)--> Pi
+Pi (painel_robo.py, robo_agente.py ou seguir_tag.py) --CMD_VEL / MODE / TEXTO pela USB--> ESP32
+ESP32: rodas (malha aberta ou PI por roda) -> DRV8833 -> motores NXT
+       servos S1 ombro, S2 cotovelo, S3 garra -> PCA9685 (0x60, canais 0-2) e GPIO 25/26/27 ao mesmo tempo
+       INA219 (bateria), MPU-6050 (rumo), VL53L0X (ToF): todos opcionais, achados sozinhos
+ESP32 --TELEMETRIA 50 Hz / STATUS 5 Hz / RESPOSTA (texto)--> Pi
 ```
 
 | Arquivo | Papel |
 |---|---|
-| `esp32_locomocao/config.h` | **Tudo o que se ajusta**: pinos, ligação com o Pi, roda e bitola, contagens por volta, ganhos, inversões, watchdog e modo bancada. |
-| `esp32_locomocao/esp32_locomocao.ino` | Programa principal: PWM, encoders, protocolo, watchdog, laço de controle, telemetria e teste de bancada. |
-| `esp32_locomocao/protocolo.h` | Protocolo do relatório (§5.5), igual a `controle/protocolo_esp32.py`. C++ puro. |
-| `esp32_locomocao/controle_roda.h` | Cinemática diferencial, PI da roda e medidor de velocidade. C++ puro. |
-| `teste_host/rodar_testes.sh` | Testes no computador, sem ESP32: protocolo C++↔Python e PI contra o modelo do motor. |
+| `esp32_locomocao/config.h` | O que é **fixo**: pinos, endereços I2C, canais dos servos. Mudou a fiação? Mude aqui e grave. |
+| `esp32_locomocao/parametros.h` | O que se **calibra** (47 parâmetros): nome, padrão, faixa e explicação de cada um. |
+| `esp32_locomocao/esp32_locomocao.ino` | Programa principal: motores, encoders, servos, sensores, comandos de texto, protocolo e watchdog. |
+| `esp32_locomocao/sensores.h` | PCA9685, INA219, MPU-6050 e VL53L0X, sem bibliotecas externas além do VL53L0X. |
+| `esp32_locomocao/VL53L0X.*` | Biblioteca Pololu VL53L0X 1.3.1 copiada para a pasta (licença em `LICENSE_VL53L0X.txt`), então não precisa instalar nada. |
+| `esp32_locomocao/protocolo.h` | Protocolo binário, igual ao `controle/protocolo_esp32.py`. |
+| `esp32_locomocao/controle_roda.h` | Cinemática diferencial, PI da roda e medidor de velocidade. |
+| `teste_host/rodar_testes.sh` | Testes no computador, sem ESP32: protocolo C++↔Python, PI contra o modelo do motor e tabela de parâmetros. |
 
-Pinos: **padrão da eletrônica** (`eletronica/Programação/DRV8833.ino`, commit `a5f0ba3`, e `eletronica/ESP32 DevKit/pinout.md`). Motor A: IN 12/13, encoder 34/35. Motor B: IN 18/19, encoder 36/39. nSLEEP: 14. Alimentação do encoder: 32 (HIGH) e 33 (LOW).
-
-## Gravar (um comando)
+## Gravar
 
 ```bash
-firmware/gravar_esp32.sh                       # ESP32 no USB do Mac: compila e grava
-firmware/gravar_esp32.sh --bancada             # grava o TESTE DE BANCADA e abre o monitor (robô suspenso!)
-firmware/gravar_esp32.sh --via-pi 192.168.1.70           # ESP32 no USB do Pi: compila no Mac e grava pelo Pi
-firmware/gravar_esp32.sh --via-pi 192.168.1.70 --bancada # idem, com o monitor do teste pelo Pi
+firmware/gravar_esp32.sh --via-pi 192.168.1.70            # ESP32 no USB do Pi: compila no Mac e grava pelo Pi
+firmware/gravar_esp32.sh                                  # ESP32 no USB do Mac
+firmware/gravar_esp32.sh --via-pi 192.168.1.70 --monitor  # grava e abre o terminal de texto (460800)
 ```
 
-O script acha a porta sozinho (ou use `--porta`). No modo `--via-pi`, ele:
-- instala o `esptool` no `~/yolo/.venv` do Pi, se faltar;
-- para o agente MQTT e o `seguir_tag.py`, que estariam usando a serial;
-- envia só ~350 KB (a imagem sem o enchimento do fim).
+Na Arduino IDE também funciona: placa **ESP32 Dev Module**, abrir `esp32_locomocao/esp32_locomocao.ino`. Não precisa de biblioteca nenhuma.
 
-No Mac, o `arduino-cli` e o core esp32 3.3.12 ficam em `~/.local/bin/arduino-cli`. Em outro computador, as instruções estão no cabeçalho do script. Pela Arduino IDE também funciona: placa **ESP32 Dev Module**, abrir `esp32_locomocao/esp32_locomocao.ino`.
+## Testar e calibrar: a página do Pi
 
-## Primeiro uso (robô SUSPENSO, rodas no ar)
+```bash
+controle/painel.sh 192.168.1.70     # no Mac: sobe tudo no Pi e abre http://192.168.1.70:8090
+```
 
-1. `firmware/gravar_esp32.sh --bancada` (ou `--via-pi IP --bancada`). Pela IDE: `MODO_BANCADA 1` no `config.h`, gravar e abrir o Monitor Serial a **115200**.
-2. Para cada motor, o teste gira 2 s para um lado e 2 s para o outro e mostra as contagens. Confira:
-   - qual motor é a roda **esquerda** → `MOTOR_ESQ`/`MOTOR_DIR`;
-   - com comando "+", a roda vai para **frente**? Se não, `INVERTE_MOTOR[m] = true`;
-   - com a roda indo para frente, as contagens são **positivas**? Se não, `INVERTE_ENCODER[m] = true`.
-3. Gire cada roda uma volta à mão quando ele pedir e anote as contagens → `CONTAGENS_POR_VOLTA` (esperado ~720).
-4. Meça o diâmetro da roda (`RAIO_RODA_M` = diâmetro/2) e a bitola (`BITOLA_M`).
-5. Grave o modo normal (`firmware/gravar_esp32.sh`), ligue o ESP32 no USB do Pi e rode, ainda suspenso: `python3 ~/yolo/robotica/controle/seguir_tag.py --motores`.
+Na página: câmera, **dirigir** (WASD/setas ou botões, com homem-morto), **braço e garra** (cada servo com slider, ±1/±10 e marcar mín/máx/repouso) e **rodas** (teste de cada motor, sentido, encoders e ganhos). A aba **Todos os parâmetros** mostra a tabela completa e tem o terminal de texto. "Salvar no ESP32" grava na flash. Sem o robô, para ver a página: `python3 controle/painel_robo.py --simulado` e abrir `http://localhost:8090`.
+
+### Roteiro do primeiro teste (robô SUSPENSO, rodas no ar)
+
+1. Gravar: `firmware/gravar_esp32.sh --via-pi IP`. Depois `controle/painel.sh IP`.
+2. Cabeçalho da página: o **I2C** mostra quem respondeu (PCA, INA, MPU, ToF). Se faltar algum, clique **scan I2C** no terminal: ele lista os endereços encontrados. Esperados: 0x29 ToF, 0x40 INA219, 0x60 PCA9685, 0x68 MPU-6050. PCA9685 em 0x40 com o INA219 desligado? Mude `pca_end` para 64.
+3. **Rodas** (aba Rodas):
+   1. Clique **Motor A +** e veja qual roda girou e para onde. Marque qual motor é a roda **esquerda** e, se com `+` ela foi para trás, **inverter A**. Faça o mesmo com o B.
+   2. **Calibrar encoders**: gira A e B para frente e acerta o sinal de cada encoder sozinho. Se responder "sem sinal", o encoder não está chegando: confira os fios 34/35 e 36/39, e o VCC no GPIO 32.
+   3. **Zerar encoders**, gire uma roda **1 volta** à mão e clique **usar A** ou **usar B**. Isso grava o `cpr` (esperado ~720).
+   4. **LIGAR MOTORES** e dirija devagar (velocidade 20–30%). Se o robô puxar para um lado, ajuste **ganho A/B**. Se a roda só chia em baixa velocidade, aumente a **zona_morta**.
+   5. Com os dois encoders funcionando, troque para **PI**. Se ficar ruim, volte para malha aberta: ela não depende do encoder.
+4. **Braço e garra** (aba Braço): para cada servo, **Liberar 0–180** e mova com **±1/±10** até o limite seguro da mecânica. Depois **Marcar mín** e **Marcar máx**, e **Marcar repouso** na posição de descanso. Na garra, também **Marcar aberta/fechada**. Os servos começam soltos e só recebem pulso no primeiro comando, que leva o servo direto para o ângulo pedido; depois disso ele anda com a velocidade `sN_vel`.
+5. **Salvar no ESP32**. Depois, **Exportar valores** e mande os números para o repo: eles viram o padrão no `parametros.h`, e um ESP32 novo já nasce calibrado.
+
+### Pelo terminal de texto (sem página)
+
+Monitor Serial a **460800** com "Nova linha" (ou o terminal da página). `ajuda` lista tudo:
+
+| Comando | Faz |
+|---|---|
+| `info` · `scan` · `tel` | estado geral · endereços I2C · uma linha de telemetria |
+| `params [prefixo]` · `p NOME [VALOR]` | lista · lê/muda um parâmetro (vale na hora) |
+| `salvar` · `padrao` | grava na flash · volta ao padrão do firmware (na RAM) |
+| `servo N GRAUS` · `servo N off` · `servos on/off` · `repouso` | servo N = 1 ombro, 2 cotovelo, 3 garra; sempre limitado a `sN_min..sN_max` |
+| `garra abrir/fechar` · `braco G1 G2 [G3]` | posições `garra_aberta/fechada` · os três de uma vez |
+| `marcar N min/max/rep/aberta/fechada` | grava a posição **atual** do servo N como limite/repouso |
+| `motor a/b PWM [SEG]` | teste de motor, PWM -1..1, até 5 s (liga a ponte sozinho; não precisa de MODE) |
+| `calib_enc` · `zerar` · `parar` | acerta o sinal dos encoders · zera encoders e rumo · para tudo |
 
 ## Comportamento
 
-- A ponte H começa **desligada** (nSLEEP baixo). Ela só liga quando chega `MODE` AUTÔNOMO ou MANUAL. Em ESPERA, o `CMD_VEL` é ignorado.
-- **Watchdog**: 250 ms sem quadro válido → zera, desliga a ponte, vai para ESPERA e marca `falhas` bit 0. Ela volta quando chegar `MODE` de novo, e por isso quem comanda (o `seguir_tag.py --motores` ou o agente MQTT) reenvia o `MODE` a cada 1 s.
-- **PI por roda** (relatório §1.3): `u = FATOR_FF·(ref + τ·dref/dt)/K + Kp·e + Ki·∫e`, com rampa na referência, anti-windup por integração condicional e `u` em [-1, 1]. O erro compara a velocidade medida (média de 50 ms + EMA) com a **referência passada pelo mesmo filtro**, para o atraso da medição não virar sobressinal.
-- PWM a 20 kHz, slow decay (IN1 em 1 e IN2 com o duty invertido), como no `DRV8833.ino`.
-- Encoders em quadratura x4 por interrupção, nas bordas dos dois canais.
-- Telemetria (0x81, 20 bytes): encoders, velocidade medida de cada roda (mm/s), modo, falhas. **Bateria, rumo e ToF ainda vão como 0** (INA219, MPU-6050 e ToF não estão integrados).
+- **Ponte H** começa desligada (nSLEEP baixo). Só liga em `MODE` AUTÔNOMO/MANUAL ou durante um teste de motor. Em ESPERA, o `CMD_VEL` é ignorado.
+- **Watchdog**: `watchdog` ms (250) sem quadro válido → zera, desliga a ponte e vai para ESPERA (falha bit 0). Quem comanda reenvia o `MODE` a cada 1 s.
+- **Rodas**: `malha = 0` (padrão), **malha aberta**: PWM = ganho × velocidade da roda / `k_planta`, com rampa e zona morta. Funciona sem encoder. `malha = 1`: PI por roda a 100 Hz (`u = ff·(ref + τ·dref/dt)/K + Kp·e + Ki·∫e`, rampa, anti-windup). Os dois são limitados a `duty_max`.
+- **Inverter um motor também inverte o encoder dele**: a relação física entre motor e encoder não muda, só o que chamamos de frente. Assim o PI continua com realimentação negativa.
+- **Servos**: soltos até o primeiro comando (ou `servo_boot = 1` para ir ao repouso ao ligar). Movimento com velocidade máxima `sN_vel` graus/s. **Não soltam no watchdog**, porque soltar derruba o braço; `servos off` solta.
+- **Sensores**: quem não responde fica ausente (falha bit 3) e o firmware tenta achar de novo a cada 2 s, só com o robô parado. Bateria vem do INA219, com aviso em `bat_min`. O rumo é o giro Z do MPU-6050 integrado, calibrado no boot com o robô parado. O ToF é lido sem esperar, a cada medida nova (~30 Hz).
+- **Protocolo**: `CMD_VEL`, `MODE`, `HEARTBEAT` e `TEXTO` (Pi → ESP32). `TELEMETRIA` 20 bytes a 50 Hz, `STATUS` 21 bytes a 5 Hz e `RESPOSTA` em texto (ESP32 → Pi). Formatos no topo de `controle/protocolo_esp32.py`. Linhas de texto digitadas também valem quando o Pi não está mandando quadros (Monitor Serial).
 
-## Testes no computador (`firmware/teste_host/rodar_testes.sh`)
+## Testes
 
-| Teste | Resultado (12/11/2026) |
+| Teste | Resultado (08/12/2026) |
 |---|---|
-| Protocolo: C++ lê os quadros do Python (lixo antes, quadro partido ao meio, CRC errado descartado) | ok |
-| Telemetria: Python lê a montada em C++ | ok |
-| PI, planta do relatório (K 17,8, τ 0,10 s), encoder de 720 contagens, ±8 rad/s | 95% em 0,21 s, sobressinal 0,1%, erro 0,05% |
-| PI com motor 33% mais fraco / 35% mais forte que o modelo | sobressinal 1,6% / 14,5%, erro < 0,1% |
-| Compilação para ESP32 (core 3.3.12), modo normal e modo bancada, `--warnings all` | sem avisos |
+| `teste_host/rodar_testes.sh`: protocolo C++↔Python (CMD_VEL, MODE, TEXTO, TELEMETRIA, STATUS, quadro partido, CRC errado) | ok |
+| PI contra a planta do relatório (K 17,8, τ 0,10 s), ±8 rad/s, motor 33% mais fraco / 35% mais forte | 95% em 0,21 s, sobressinal 0,1% (1,6% / 14,5%), erro < 0,1% |
+| Tabela de parâmetros: nomes ≤ 15 letras (NVS), faixas, nenhum campo sem parâmetro, inverter motor inverte encoder | ok (47 parâmetros) |
+| Compilação para ESP32 (core 3.3.12, `--warnings all`) | sem avisos; 342 KB (26%) |
+| `painel_robo.py --simulado`: dirigir, homem-morto (0,3 s sem comando → v = w = 0; 1,5 s sem a página → motores desligados), servos e limites, parâmetros fora da faixa recusados, `calib_enc` | ok |
+| `robo_agente.py`: `cmd/gripper` e `cmd/arm` viram `garra abrir/fechar` e `braco G1 G2` | ok (sem broker, chamando o agente direto) |
 
-**Ainda não testado no robô.** Falta medir no robô: o sentido dos motores e dos encoders, as contagens por volta, o diâmetro da roda e a bitola. Também falta identificar K e τ de verdade com o ensaio ao degrau (relatório §1.2) e confirmar que o PWM de 20 kHz funciona bem no DRV8833 com os NXT.
+**Ainda não testado no ESP32 real** (08/12): drivers I2C (PCA9685, INA219, MPU-6050, VL53L0X), servos e leitura dos comandos de texto. Do teste de bancada de 25/11 já se sabe que o canal B do DRV8833 (GPIO 18/19 → OUT3/OUT4) e o encoder B funcionam, e que o canal A (GPIO 12/13 → OUT1/OUT2) não girou: falta achar o defeito na fiação ou no driver.
