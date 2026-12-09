@@ -53,11 +53,13 @@ if [ -n "$VIA_PI" ]; then
   DEST="$PI_USER@$VIA_PI"
   say "Gravando pelo Pi ($DEST)"
   ssh -o ConnectTimeout=6 "$DEST" true || die "nao conectou em $DEST (mesma rede? IP certo? no Pi: hostname -I)"
-  # imagem completa (bootloader + particoes + app) a partir de 0x0; o fim e enchimento 0xFF (= flash apagada):
-  # cortar reduz de 4 MB para ~300 KB pelo Wi-Fi do Pi
-  python3 -c "import sys; d=open(sys.argv[1],'rb').read().rstrip(b'\xff'); d+=b'\xff'*(-len(d)%4); open(sys.argv[2],'wb').write(d)" \
-    "$SAIDA/esp32_locomocao.ino.merged.bin" "$SAIDA/firmware.bin"
-  scp -q "$SAIDA/firmware.bin" "$DEST:/tmp/esp32_locomocao.bin"
+  # imagem completa (bootloader + particoes + app) em DUAS partes, pulando a NVS (0x9000-0xDFFF), onde ficam os
+  # parametros calibrados: gravar de novo nao apaga a calibracao. O fim e enchimento 0xFF (= flash apagada):
+  # cortar reduz de 4 MB para ~350 KB pelo Wi-Fi do Pi
+  python3 -c "import sys; d=open(sys.argv[1],'rb').read(); b=d[0xE000:].rstrip(b'\xff'); b+=b'\xff'*(-len(b)%4); open(sys.argv[2],'wb').write(d[:0x9000]); open(sys.argv[3],'wb').write(b)" \
+    "$SAIDA/esp32_locomocao.ino.merged.bin" "$SAIDA/parte1.bin" "$SAIDA/parte2.bin"
+  scp -q "$SAIDA/parte1.bin" "$DEST:/tmp/esp32_parte1.bin"
+  scp -q "$SAIDA/parte2.bin" "$DEST:/tmp/esp32_parte2.bin"
   # o script remoto vai como ARQUIVO (nao pela entrada padrao): o terminal (--monitor) precisa do teclado
   cat > "$SAIDA/gravar_no_pi.sh" <<'REMOTO'
 set -u
@@ -76,7 +78,7 @@ pkill -f '[s]eguir_tag.py' && echo "   parei o seguir_tag.py" || true
 if tmux has-session -t painel 2>/dev/null; then echo "   parando o painel (tmux painel) para liberar a serial"; tmux kill-session -t painel; fi
 pkill -f '[p]ainel_robo.py' || true
 sleep 0.5
-"$PY" -m esptool --chip esp32 --port "$PORTA" --baud 460800 write_flash 0x0 /tmp/esp32_locomocao.bin || exit 1
+"$PY" -m esptool --chip esp32 --port "$PORTA" --baud 460800 write_flash 0x0 /tmp/esp32_parte1.bin 0xe000 /tmp/esp32_parte2.bin || exit 1
 echo "   gravado."
 if [ "$BANCADA" = 1 ]; then
   echo "   terminal do ESP32 (460800). Digite ajuda. Sair: Ctrl+]"

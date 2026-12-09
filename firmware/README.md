@@ -13,7 +13,7 @@ ESP32 --TELEMETRIA 50 Hz / STATUS 5 Hz / RESPOSTA (texto)--> Pi
 | Arquivo | Papel |
 |---|---|
 | `esp32_locomocao/config.h` | O que é **fixo**: pinos, endereços I2C, canais dos servos. Mudou a fiação? Mude aqui e grave. |
-| `esp32_locomocao/parametros.h` | O que se **calibra** (47 parâmetros): nome, padrão, faixa e explicação de cada um. |
+| `esp32_locomocao/parametros.h` | O que se **calibra** (48 parâmetros): nome, padrão, faixa e explicação de cada um. |
 | `esp32_locomocao/esp32_locomocao.ino` | Programa principal: motores, encoders, servos, sensores, comandos de texto, protocolo e watchdog. |
 | `esp32_locomocao/sensores.h` | PCA9685, INA219, MPU-6050 e VL53L0X, sem bibliotecas externas além do VL53L0X. |
 | `esp32_locomocao/VL53L0X.*` | Biblioteca Pololu VL53L0X 1.3.1 copiada para a pasta (licença em `LICENSE_VL53L0X.txt`), então não precisa instalar nada. |
@@ -83,9 +83,10 @@ Monitor Serial a **460800** com "Nova linha" (ou o terminal da página). `ajuda`
 |---|---|
 | `teste_host/rodar_testes.sh`: protocolo C++↔Python (CMD_VEL, MODE, TEXTO, TELEMETRIA, STATUS, quadro partido, CRC errado) | ok |
 | PI contra a planta do relatório (K 17,8, τ 0,10 s), ±8 rad/s, motor 33% mais fraco / 35% mais forte | 95% em 0,21 s, sobressinal 0,1% (1,6% / 14,5%), erro < 0,1% |
-| Tabela de parâmetros: nomes ≤ 15 letras (NVS), faixas, nenhum campo sem parâmetro, inverter motor inverte encoder | ok (47 parâmetros) |
+| Tabela de parâmetros: nomes ≤ 15 letras (NVS), faixas, nenhum campo sem parâmetro, inverter motor inverte encoder | ok (48 parâmetros) |
 | Compilação para ESP32 (core 3.3.12, `--warnings all`) | sem avisos; 342 KB (26%) |
 | `painel_robo.py --simulado`: dirigir, homem-morto (0,3 s sem comando → v = w = 0; 1,5 s sem a página → motores desligados), servos e limites, parâmetros fora da faixa recusados, `calib_enc` | ok |
 | `robo_agente.py`: `cmd/gripper` e `cmd/arm` viram `garra abrir/fechar` e `braco G1 G2` | ok (sem broker, chamando o agente direto) |
 
-**Ainda não testado no ESP32 real** (08/12): drivers I2C (PCA9685, INA219, MPU-6050, VL53L0X), servos e leitura dos comandos de texto. Do teste de bancada de 25/11 já se sabe que o canal B do DRV8833 (GPIO 18/19 → OUT3/OUT4) e o encoder B funcionam, e que o canal A (GPIO 12/13 → OUT1/OUT2) não girou: falta achar o defeito na fiação ou no driver.
+**No ESP32 real (09/12, ESP32 no USB do Mac, robô suspenso):** comandos de texto, testes de motor e parâmetros na flash funcionam. Os **dois motores giram para frente** com `+` (A = roda direita, B = esquerda: `motor_esq = 1`). **Os encoders estão cruzados** na fiação (o do motor A chega nos GPIO 36/39): `troca_enc = 1` resolve. Com isso, ~1170 contagens/s a PWM 0,6 nos dois e sinal certo. A calibração continuou salva depois de reiniciar o ESP32. Gravar de novo (`gravar_esp32.sh`) não apaga a calibração: a NVS (0x9000–0xDFFF) é pulada.
+**Ainda falta:** o I2C não achou nenhum dispositivo (`scan` vazio, mesmo com a bateria ligada): conferir SDA 21 / SCL 22, 3,3 V e GND dos sensores. Servos ainda não testados.

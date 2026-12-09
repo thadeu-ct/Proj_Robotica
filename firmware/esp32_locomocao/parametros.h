@@ -17,7 +17,7 @@
 
 struct Parametros {
   // ------------------------------------------------------------ rodas
-  float malha, motor_esq, inv_a, inv_b, inv_enc_a, inv_enc_b, ganho_a, ganho_b;
+  float malha, motor_esq, inv_a, inv_b, inv_enc_a, inv_enc_b, troca_enc, ganho_a, ganho_b;
   float zona_morta, duty_max, k_planta, kp, ki, ff, tau, cpr, raio, bitola, acel, wmax, watchdog;
   // ------------------------------------------------------------ servos: 1 ombro, 2 cotovelo, 3 garra
   float s_min[3], s_max[3], s_rep[3], s_us0[3], s_us180[3], s_vel[3];
@@ -40,11 +40,12 @@ struct DefParam {
 static const DefParam DEF_PARAMS[] = {
   // nome          campo                padrao    min      max      ajuda
   {"malha",        PR_(malha),           0,        0,       1,       "0 = malha aberta (PWM direto, sem encoder); 1 = PI com encoder"},
-  {"motor_esq",    PR_(motor_esq),       0,        0,       1,       "qual motor e a roda ESQUERDA: 0 = A (IN1/IN2), 1 = B (IN3/IN4)"},
+  {"motor_esq",    PR_(motor_esq),       1,        0,       1,       "qual motor e a roda ESQUERDA: 0 = A (IN1/IN2), 1 = B (IN3/IN4). Medido 09/12: B"},
   {"inv_a",        PR_(inv_a),           0,        0,       1,       "1 = inverte o motor A (roda ia para tras com comando +). Inverte o encoder junto"},
   {"inv_b",        PR_(inv_b),           1,        0,       1,       "1 = inverte o motor B. Inverte o encoder junto"},
   {"inv_enc_a",    PR_(inv_enc_a),       0,        0,       1,       "1 = inverte a contagem do encoder A (o comando calib_enc acerta sozinho)"},
   {"inv_enc_b",    PR_(inv_enc_b),       0,        0,       1,       "1 = inverte a contagem do encoder B (o comando calib_enc acerta sozinho)"},
+  {"troca_enc",    PR_(troca_enc),       1,        0,       1,       "1 = encoders cruzados: o do motor A esta nos GPIO 36/39 e o do B nos 34/35 (09/12: sim)"},
   {"ganho_a",      PR_(ganho_a),         1,        0,       2,       "malha aberta: multiplica o PWM do motor A (acerta o robo para andar reto)"},
   {"ganho_b",      PR_(ganho_b),         1,        0,       2,       "malha aberta: multiplica o PWM do motor B"},
   {"zona_morta",   PR_(zona_morta),      0,        0,       0.8f,    "PWM minimo (0..1) que ja faz a roda girar; abaixo disso ela so chia"},
@@ -115,7 +116,7 @@ inline int param_mudar(Parametros& p, const char* nome, float valor) {
   const DefParam& d = DEF_PARAMS[i];
   if (!(valor >= d.minimo && valor <= d.maximo)) return 2;   // tambem recusa NaN
   float* ptr = param_ptr(p, d);
-  bool chave = strncmp(nome, "inv_", 4) == 0 || strcmp(nome, "malha") == 0 || strcmp(nome, "motor_esq") == 0 ||
+  bool chave = strncmp(nome, "inv_", 4) == 0 || strcmp(nome, "malha") == 0 || strcmp(nome, "motor_esq") == 0 || strcmp(nome, "troca_enc") == 0 ||
                strcmp(nome, "servo_saida") == 0 || strcmp(nome, "servo_boot") == 0 || strcmp(nome, "imu_inv") == 0;
   if (chave) valor = roundf(valor);                          // 0/1/2: nada de 0,5
   float antes = *ptr;

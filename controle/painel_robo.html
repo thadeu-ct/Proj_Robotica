@@ -148,7 +148,8 @@
             <label><input type="checkbox" id="kInvA"> inverter A</label>
             <label><input type="checkbox" id="kInvB"> inverter B</label>
           </li>
-          <li>Acerte o sentido dos encoders sozinho: <button id="bCalibEnc">Calibrar encoders</button></li>
+          <li>Acerte o sentido dos encoders sozinho: <button id="bCalibEnc">Calibrar encoders</button><br>
+            Motor A girou e quem contou foi o encoder B? <label><input type="checkbox" id="kTrocaEnc"> encoders cruzados</label></li>
           <li>Contagens por volta: <button id="bZerar">Zerar encoders</button>, gire a roda <b>1 volta</b> à mão e veja:
             <span class="num" id="tEncVolta">A — · B —</span>
             <button id="bUsarCprA">usar A</button><button id="bUsarCprB">usar B</button></li>
@@ -369,6 +370,7 @@ document.querySelectorAll("input[name=mesq]").forEach((r) => r.onchange = () => 
 document.querySelectorAll("input[name=malha]").forEach((r) => r.onchange = () => setParam("malha", r.value));
 $("kInvA").onchange = () => setParam("inv_a", $("kInvA").checked ? 1 : 0);
 $("kInvB").onchange = () => setParam("inv_b", $("kInvB").checked ? 1 : 0);
+$("kTrocaEnc").onchange = () => setParam("troca_enc", $("kTrocaEnc").checked ? 1 : 0);
 $("bCalibEnc").onclick = () => { mudados.add("inv_enc_a"); mudados.add("inv_enc_b"); cmd("calib_enc"); };
 $("bZerar").onclick = () => cmd("zerar");
 const encMotor = () => {          // telemetria vem por roda (esq/dir); aqui por motor (A/B)
@@ -388,6 +390,7 @@ function desenharRodas() {
   if (P.malha !== undefined) document.querySelectorAll("input[name=malha]").forEach((r) => r.checked = Number(r.value) === Math.round(P.malha));
   if (P.inv_a !== undefined) $("kInvA").checked = P.inv_a > 0.5;
   if (P.inv_b !== undefined) $("kInvB").checked = P.inv_b > 0.5;
+  if (P.troca_enc !== undefined) $("kTrocaEnc").checked = P.troca_enc > 0.5;
   const [a, b] = encMotor();
   if (a !== null) $("tEncVolta").textContent = `A ${a} · B ${b}  (cpr atual ${P.cpr ?? "—"})`;
 }

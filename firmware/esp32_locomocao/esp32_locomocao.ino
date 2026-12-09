@@ -154,9 +154,10 @@ static void IRAM_ATTR isr_encoder(uint8_t m) {
 static void IRAM_ATTR isr_enc_a() { isr_encoder(0); }
 static void IRAM_ATTR isr_enc_b() { isr_encoder(1); }
 
-static int32_t contagem_crua(uint8_t m) {
+static int32_t contagem_crua(uint8_t m) {      // m = motor; troca_enc = encoder do A nos pinos do B e vice-versa
+  uint8_t e = P.troca_enc > 0.5f ? 1 - m : m;
   noInterrupts();
-  int32_t c = contagem[m];
+  int32_t c = contagem[e];
   interrupts();
   return c;
 }
