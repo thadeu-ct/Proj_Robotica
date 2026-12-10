@@ -35,8 +35,12 @@
   button.primario { background:#1c3f63; border-color:#3e8ed0; }
   button:disabled { opacity:.45; cursor:default; }
   .linha { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
-  .pad { display:grid; grid-template-columns:repeat(3, 64px); grid-template-rows:repeat(3, 56px); gap:6px; }
-  .pad button { font-size:20px; padding:0; }
+  .pad { display:grid; grid-template-columns:repeat(3, 88px); grid-template-rows:repeat(3, 76px); gap:8px; }
+  .pad button { font-size:30px; padding:0; }
+  .dados { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:6px; }
+  .dados div { background:#11161b; border:1px solid #222a33; border-radius:7px; padding:6px 8px; }
+  .dados b { display:block; font-size:17px; font-variant-numeric:tabular-nums; }
+  .dados span { color:var(--fraco); font-size:11px; text-transform:uppercase; letter-spacing:.03em; }
   .barras { flex:1; min-width:160px; }
   .barra { height:10px; background:#222a33; border-radius:5px; position:relative; margin:3px 0 8px; }
   .barra i { position:absolute; top:0; bottom:0; left:50%; background:var(--azul); border-radius:5px; }
@@ -109,6 +113,10 @@
         <div class="fraco">PWM motor B <span id="tPwmB">0</span></div><div class="barra"><i id="bPwmB"></i></div>
         <div class="fraco" id="tRodas">rodas: —</div>
       </div>
+    </section>
+    <section style="margin-top:12px">
+      <h2>Dados do robô <span class="fraco" id="tIdade"></span></h2>
+      <div class="dados" id="dados"></div>
     </section>
   </div>
 
@@ -505,6 +513,33 @@ function desenharTopo() {
   $("tEnviando").textContent = `enviando v ${E.enviando.v} m/s · w ${E.enviando.w} rad/s` + (!E.ligado && (direcao().v || direcao().w) ? "  ← ligue os motores" : "");
 }
 
+// ------------------------------------------------------------------ quadro com todos os dados
+const fx = (x, n = 2) => (x === null || x === undefined) ? "—" : Number(x).toFixed(n);
+function desenharDados() {
+  const t = E.tel, st = E.status;
+  const sim = (b) => b ? "sim" : "não";
+  const itens = [
+    ["modo do ESP32", t ? (["ESPERA", "AUTÔNOMO", "MANUAL"][t.modo] ?? t.modo) : "—"],
+    ["motores (painel)", E.ligado ? "LIGADOS" : "desligados"],
+    ["ponte H", st ? (st.ponte_ligada ? "ligada" : "desligada") : "—"],
+    ["controle", st ? (st.malha_fechada ? "PI (encoder)" : "malha aberta") : "—"],
+    ["enviando v", fx(E.enviando.v) + " m/s"], ["enviando w", fx(E.enviando.w) + " rad/s"],
+    ["roda esq: velocidade", t ? fx(t.v_esq_m_s) + " m/s" : "—"], ["roda dir: velocidade", t ? fx(t.v_dir_m_s) + " m/s" : "—"],
+    ["roda esq: encoder", t ? t.enc_esq : "—"], ["roda dir: encoder", t ? t.enc_dir : "—"],
+    ["PWM motor A (dir)", st ? fx(st.pwm_a) : "—"], ["PWM motor B (esq)", st ? fx(st.pwm_b) : "—"],
+    ["bateria", t && t.bateria_v ? fx(t.bateria_v) + " V" : "0 V (INA no fio −?)"], ["corrente", st ? st.corrente_ma + " mA" : "—"],
+    ["ToF (frente)", t && t.tof_cm ? fx(t.tof_cm, 1) + " cm" : "sem leitura"], ["rumo", t ? fx(t.rumo_graus, 1) + "°" : "—"],
+  ];
+  if (st) {
+    st.servos_graus.forEach((g, i) => itens.push([`servo ${i + 1} (canal ${P[`s${i + 1}_canal`] ?? "?"})`, st.servos_ligados[i] ? fx(g, 1) + "°" : "solto"]));
+    for (const [k, nome] of [["pca9685", "PCA9685"], ["ina219", "INA219"], ["mpu6050", "MPU-6050"], ["tof", "ToF"]]) itens.push([nome, st.i2c[k] ? "ok" : "AUSENTE"]);
+    itens.push(["teste de motor", sim(st.teste_motor)], ["erros de CRC", st.erros_crc], ["ESP32 ligado há", fx(st.tempo_s, 0) + " s"]);
+  }
+  if (t) itens.push(["falhas", t.falhas.length ? t.falhas.join(", ") : "nenhuma"]);
+  $("dados").innerHTML = itens.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+  $("tIdade").textContent = E.idade_tel !== null ? `(telemetria de ${fx(E.idade_tel, 2)} s atrás)` : "(sem telemetria)";
+}
+
 // ------------------------------------------------------------------ laco principal
 async function atualizar() {
   try {
@@ -516,7 +551,7 @@ async function atualizar() {
       P = q.params; META = q.meta; pv = q.pv;
       desenharTabela();
     }
-    desenharTopo(); desenharServos(); desenharRodas(); atualizarMax();
+    desenharTopo(); desenharServos(); desenharRodas(); desenharDados(); atualizarMax();
     if (!cam.src) abrirCamera();
   } catch (e) {
     chip("cConexao", "painel do Pi fora do ar", "ruim");
