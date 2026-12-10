@@ -21,7 +21,7 @@ int main() {
   // todo float do struct tem um parametro (nenhum campo esquecido na tabela)
   CONFERE(N_PARAMS * sizeof(float) == sizeof(Parametros), "%d parametros para %zu floats", N_PARAMS,
           sizeof(Parametros) / sizeof(float));
-  CONFERE(p.raio == 0.03104f && p.s_max[2] == 135 && p.garra_fechada == 110, "padroes errados");
+  CONFERE(p.raio == 0.03104f && p.s_max[3] == 135 && p.s_canal[2] == 14 && p.garra_fechada == 110, "padroes errados");
   // mudar, faixa, nome desconhecido, NaN
   CONFERE(param_mudar(p, "duty_max", 0.5f) == 0 && p.duty_max == 0.5f, "duty_max 0.5");
   CONFERE(param_mudar(p, "duty_max", 1.5f) == 2 && p.duty_max == 0.5f, "duty_max 1.5 devia ser recusado");

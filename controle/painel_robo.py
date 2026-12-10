@@ -136,7 +136,7 @@ class EspSimulado:
         self.modo, self.v, self.w, self.t_q = 0, 0.0, 0.0, 0.0
         self.enc = [0.0, 0.0]
         self.rumo = 0.0
-        self.servo = [{"lig": False, "alvo": 90.0, "atual": 90.0} for _ in range(3)]
+        self.servo = [{"lig": False, "alvo": 90.0, "atual": 90.0} for _ in range(4)]
         self.teste = None
         self.seq = 0
         self.t0 = time.time()
@@ -222,7 +222,8 @@ class EspSimulado:
                         k = "inv_enc_" + t[1][-1]
                         P[k] = 1 - P[k]
                         self.resp(f"{k}={P[k]:g}")
-                    P[t[1]] = round(v) if t[1].startswith("inv_") or t[1] in ("malha", "motor_esq") else v
+                    inteiro = t[1].startswith("inv_") or t[1].endswith("_canal") or t[1] in ("malha", "motor_esq", "troca_enc", "garra_servo")
+                    P[t[1]] = round(v) if inteiro else v
                 self.resp(f"{t[1]}={P[t[1]]:g}")
             elif c == "salvar":
                 self.resp(f"salvo: {len(self.meta)} de {len(self.meta)} parametros na flash (simulado)")
@@ -237,21 +238,22 @@ class EspSimulado:
                 self.mover(i, num(t[2]))
                 self.resp(f"servo {i + 1} alvo {self.servo[i]['alvo']:.1f}")
             elif c == "servos":
-                for i in range(3):
+                for i in range(4):
                     if len(t) > 1 and t[1] == "on":
                         self.mover(i, self.servo[i]["alvo"] if self.servo[i]["lig"] else P[f"s{i + 1}_rep"])
                     else:
                         self.servo[i]["lig"] = False
                 self.resp("servos ligados" if len(t) > 1 and t[1] == "on" else "servos soltos")
             elif c == "repouso":
-                for i in range(3):
+                for i in range(4):
                     self.mover(i, P[f"s{i + 1}_rep"])
                 self.resp("servos indo para o repouso")
             elif c == "garra":
-                self.mover(2, P["garra_aberta"] if t[1] in ("abrir", "open") else P["garra_fechada"])
-                self.resp(f"garra {'abrindo' if t[1] in ('abrir', 'open') else 'fechando'} (servo 3 alvo {self.servo[2]['alvo']:.1f})")
+                g = int(P["garra_servo"]) - 1
+                self.mover(g, P["garra_aberta"] if t[1] in ("abrir", "open") else P["garra_fechada"])
+                self.resp(f"garra {'abrindo' if t[1] in ('abrir', 'open') else 'fechando'} (servo {g + 1} alvo {self.servo[g]['alvo']:.1f})")
             elif c == "braco":
-                for k, g in enumerate(t[1:4]):
+                for k, g in enumerate(t[1:5]):
                     self.mover(k, num(g))
                 self.resp("braco alvo " + " ".join(f"{s['alvo']:.1f}" for s in self.servo))
             elif c == "marcar":

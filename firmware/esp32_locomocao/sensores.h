@@ -1,6 +1,7 @@
 // ============================================================================
 // sensores.h — dispositivos do barramento I2C (GPIO 21 SDA / 22 SCL), todos opcionais:
-//   PCA9685 (servos), INA219 (bateria), MPU-6050 (rumo pelo giroscopio Z), VL53L0X (ToF frontal).
+//   PCA9685 (servos), INA219 (bateria), MPU-6050 (rumo pelo giroscopio Z), ToF frontal (VL53L1X ou VL53L0X,
+//   o modelo e descoberto pelo ID: o do robo, em 10/12, e um VL53L1X).
 // Quem nao responde fica marcado como ausente e o resto continua. O .ino tenta de novo a cada 2 s
 // (so com o robo parado), entao da para ligar um sensor com o ESP32 ja rodando.
 // Nada aqui espera: as leituras do laco de controle sao de poucos bytes (< 0,3 ms a 400 kHz).
@@ -8,7 +9,8 @@
 #pragma once
 #include <Arduino.h>
 #include <Wire.h>
-#include "VL53L0X.h"   // Pololu VL53L0X 1.3.1, copiado para a pasta do sketch (licenca em LICENSE_VL53L0X.txt)
+#include "VL53L0X.h"   // Pololu VL53L0X 1.3.1 e VL53L1X 1.3.1, copiados para a pasta do sketch
+#include "VL53L1X.h"   // (licencas em LICENSE_VL53L0X.txt e LICENSE_VL53L1X.txt)
 #include "config.h"
 
 namespace i2c {
@@ -148,35 +150,64 @@ struct MPU6050 : DispositivoI2C {
   }
 };
 
-// ---------------------------------------------------------------- VL53L0X: distancia frontal (ToF)
+// ---------------------------------------------------------------- ToF frontal: VL53L1X ou VL53L0X (mesmo endereco 0x29)
 struct ToF : DispositivoI2C {
-  VL53L0X s;
+  VL53L0X s0;
+  VL53L1X s1;
+  bool l1x = false;         // modelo achado pelo ID
   uint16_t mm = 0;          // 0 = sem leitura
   uint32_t t_leitura = 0;
+  // ID do modelo: VL53L1X tem 0xEACC no registrador de 16 bits 0x010F; VL53L0X tem 0xEE no 0xC0
+  static bool e_l1x() {
+    Wire.beginTransmission(END_TOF);
+    Wire.write(0x01);
+    Wire.write(0x0F);
+    if (Wire.endTransmission(false) != 0 || Wire.requestFrom((uint8_t)END_TOF, (uint8_t)2) != 2) return false;
+    uint8_t a = Wire.read(), b = Wire.read();
+    return a == 0xEA && b == 0xCC;
+  }
   bool iniciar() {
     ok = false;
     erros = 0;
     if (!i2c::existe(END_TOF)) return false;
-    s.setBus(&Wire);
-    s.setTimeout(100);
-    if (!s.init()) return false;
-    s.setMeasurementTimingBudget(33000);               // 33 ms por medida (~30 Hz)
-    s.startContinuous(0);
+    l1x = e_l1x();
+    if (l1x) {                                          // como eletronica/Programacao/VL53L1X.ino
+      s1.setBus(&Wire);
+      s1.setTimeout(100);
+      if (!s1.init()) return false;
+      s1.setDistanceMode(VL53L1X::Long);                // ate ~4 m
+      s1.setMeasurementTimingBudget(50000);             // 50 ms por medida
+      s1.startContinuous(50);
+    } else {
+      s0.setBus(&Wire);
+      s0.setTimeout(100);
+      if (!s0.init()) return false;
+      s0.setMeasurementTimingBudget(33000);             // 33 ms por medida (~30 Hz)
+      s0.startContinuous(0);
+    }
     ok = true;
     return true;
   }
+  const char* modelo() const { return l1x ? "VL53L1X" : "VL53L0X"; }
   // Sem esperar: so le quando o sensor avisa que tem medida nova.
   void passo() {
     if (!ok) return;
-    uint8_t st = s.readReg(0x13);                       // RESULT_INTERRUPT_STATUS
-    if (!registrar(s.last_status == 0)) return;
-    if ((st & 0x07) == 0) {
-      if (millis() - t_leitura > 500) mm = 0;           // medida velha nao vale
+    if (millis() - t_leitura > 500) mm = 0;             // medida velha nao vale
+    if (l1x) {
+      bool pronto = s1.dataReady();
+      if (!registrar(s1.last_status == 0) || !pronto) return;
+      s1.read(false);
+      if (!registrar(s1.last_status == 0)) return;
+      mm = s1.ranging_data.range_status == VL53L1X::RangeValid ? s1.ranging_data.range_mm : 0;
+      t_leitura = millis();
       return;
     }
-    uint16_t r = s.readReg16Bit(0x14 + 10);             // RESULT_RANGE_STATUS + 10
-    s.writeReg(0x0B, 0x01);                             // SYSTEM_INTERRUPT_CLEAR
-    if (!registrar(s.last_status == 0)) return;
+    uint8_t st = s0.readReg(0x13);                      // RESULT_INTERRUPT_STATUS
+    if (!registrar(s0.last_status == 0)) return;
+    if ((st & 0x07) == 0) return;
+    uint16_t r = s0.readReg16Bit(0x14 + 10);            // RESULT_RANGE_STATUS + 10
+    s0.writeReg(0x0B, 0x01);                            // SYSTEM_INTERRUPT_CLEAR
+    if (!registrar(s0.last_status == 0)) return;
     mm = (r == 0 || r >= 8190) ? 0 : r;                 // 8190/8191 = fora de alcance
     t_leitura = millis();
   }

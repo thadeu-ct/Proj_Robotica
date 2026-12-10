@@ -293,11 +293,11 @@ class Agente:
                 else:
                     log("cmd/gripper invalido: %r" % d.get("action"))
             elif cmd == "arm":
-                # joints = angulos dos SERVOS em graus (S1 ombro, S2 cotovelo, S3 garra), na mesma escala do
+                # joints = angulos dos SERVOS 1..4 em graus, na mesma escala do
                 # painel_robo / comando "servo". O ESP32 limita cada um ao s<N>_min..s<N>_max calibrado.
                 juntas = d.get("joints") or []
                 try:
-                    g = [float(x) for x in juntas[:3]]
+                    g = [float(x) for x in juntas[:4]]
                 except (TypeError, ValueError):
                     g = []
                 if g and all(math.isfinite(x) for x in g):

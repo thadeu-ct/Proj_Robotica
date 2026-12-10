@@ -128,6 +128,10 @@
           <button id="bSoltar">Soltar todos</button>
           <button id="bSalvar1" class="primario">Salvar calibração no ESP32</button>
         </div>
+        <div class="servo"><div class="topo"><b>Garra</b><span class="fraco num" id="gPos">servo — · aberta — · fechada —</span></div>
+          <div class="linha"><button id="gAbrir" class="primario">Abrir garra (O)</button><button id="gFechar" class="primario">Fechar garra (F)</button>
+            <button id="gMarcarA">Marcar aberta</button><button id="gMarcarF">Marcar fechada</button>
+            qual servo é a garra? <input type="number" min="1" max="4" step="1" data-param="garra_servo" id="nGarraServo"></div></div>
         <p class="fraco">Para achar os limites: <b>Liberar 0–180</b>, mova devagar com ±1/±5 até o batente seguro, clique <b>Marcar mín</b> / <b>Marcar máx</b>. No fim, <b>Salvar</b>. Sem salvar, vale só até desligar.</p>
         <div id="servos"></div>
       </div>
@@ -195,7 +199,7 @@
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
-const NOMES = ["ombro", "cotovelo", "garra"];
+const NS = 4;                  // servos 1..4 (canal do PCA em s<N>_canal)
 let E = null;                  // ultimo /api/estado
 let P = {}, META = {}, pv = -1;
 let logN = 0;
@@ -278,17 +282,17 @@ document.querySelectorAll("[data-aba]").forEach((b) => b.onclick = () => {
 });
 
 // ------------------------------------------------------------------ servos
-const arrastando = [false, false, false];
-const ultimoEnvio = [0, 0, 0];
+const arrastando = [false, false, false, false];
+const ultimoEnvio = [0, 0, 0, 0];
 function montarServos() {
   const box = $("servos");
   box.innerHTML = "";
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < NS; i++) {
     const n = i + 1;
     const d = document.createElement("div");
     d.className = "servo";
     d.innerHTML = `
-      <div class="topo"><div><b>S${n} ${NOMES[i]}</b> <span class="chip" id="sv${i}estado">—</span></div>
+      <div class="topo"><div><b>Servo ${n}</b> <span class="fraco" id="sv${i}canal">canal —</span> <span class="chip" id="sv${i}estado">—</span></div>
         <div class="ang num" id="sv${i}ang">—</div></div>
       <input type="range" id="sv${i}r" min="0" max="180" step="1" value="90">
       <div class="fraco num" id="sv${i}lim">limites —</div>
@@ -302,9 +306,7 @@ function montarServos() {
         <button data-m="min">Marcar mín</button><button data-m="max">Marcar máx</button><button data-m="rep">Marcar repouso</button>
         <button id="sv${i}lib" title="s${n}_min=0 e s${n}_max=180 (na RAM)">Liberar 0–180</button>
       </div>
-      ${i === 2 ? `<div class="linha"><button id="gAbrir" class="primario">Abrir garra (O)</button><button id="gFechar" class="primario">Fechar garra (F)</button>
-        <button data-m="aberta">Marcar aberta</button><button data-m="fechada">Marcar fechada</button></div>
-        <div class="fraco num" id="gPos">aberta — · fechada —</div>` : ""}`;
+      <div class="linha fraco">canal do PCA9685 <input type="number" min="0" max="15" step="1" data-param="s${n}_canal"></div>`;
     box.appendChild(d);
     const r = $(`sv${i}r`), num = $(`sv${i}n`);
     const enviar = (g, forcar) => {
@@ -337,6 +339,10 @@ function montarServos() {
   }
   $("gAbrir").onclick = () => cmd("garra abrir");
   $("gFechar").onclick = () => cmd("garra fechar");
+  const gs = () => Math.round(P.garra_servo || 3);
+  $("gMarcarA").onclick = () => { mudados.add("garra_aberta"); cmd(`marcar ${gs()} aberta`); };
+  $("gMarcarF").onclick = () => { mudados.add("garra_fechada"); cmd(`marcar ${gs()} fechada`); };
+  document.querySelectorAll("#aba-braco input[data-param]").forEach((inp) => inp.onchange = () => setParam(inp.dataset.param, inp.value));
 }
 montarServos();
 $("bRepouso").onclick = () => cmd("repouso");
@@ -345,9 +351,14 @@ $("bSoltar").onclick = () => cmd("servos off");
 
 function desenharServos() {
   const st = E && E.status;
-  for (let i = 0; i < 3; i++) {
+  const foco = document.activeElement;
+  document.querySelectorAll("#aba-braco input[data-param]").forEach((inp) => {
+    if (inp !== foco && P[inp.dataset.param] !== undefined) inp.value = P[inp.dataset.param];
+  });
+  for (let i = 0; i < NS; i++) {
     const n = i + 1, lo = P[`s${n}_min`], hi = P[`s${n}_max`], rep = P[`s${n}_rep`];
     if (lo !== undefined) $(`sv${i}lim`).textContent = `limites ${lo}–${hi} graus · repouso ${rep} · pulso ${P[`s${n}_us0`]}–${P[`s${n}_us180`]} µs · vel ${P[`s${n}_vel`]} graus/s`;
+    if (P[`s${n}_canal`] !== undefined) $(`sv${i}canal`).textContent = `canal ${P[`s${n}_canal`]}` + (Math.round(P.garra_servo) === n ? " · GARRA" : "");
     if (!st) continue;
     const lig = st.servos_ligados[i], g = st.servos_graus[i];
     $(`sv${i}estado`).textContent = lig ? "ligado" : "solto";
@@ -358,7 +369,7 @@ function desenharServos() {
       $(`sv${i}r`).value = g; $(`sv${i}n`).value = g;
     }
   }
-  if (P.garra_aberta !== undefined) $("gPos").textContent = `aberta ${P.garra_aberta}° · fechada ${P.garra_fechada}°`;
+  if (P.garra_aberta !== undefined) $("gPos").textContent = `servo ${P.garra_servo} · aberta ${P.garra_aberta}° · fechada ${P.garra_fechada}°`;
 }
 
 // ------------------------------------------------------------------ rodas

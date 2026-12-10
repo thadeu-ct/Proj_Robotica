@@ -5,18 +5,19 @@ Um firmware só para toda a eletrônica do ESP32. Ele recebe do Pi a velocidade 
 ```
 Pi (painel_robo.py, robo_agente.py ou seguir_tag.py) --CMD_VEL / MODE / TEXTO pela USB--> ESP32
 ESP32: rodas (malha aberta ou PI por roda) -> DRV8833 -> motores NXT
-       servos S1 ombro, S2 cotovelo, S3 garra -> PCA9685 (0x60, canais 0-2) e GPIO 25/26/27 ao mesmo tempo
-       INA219 (bateria), MPU-6050 (rumo), VL53L0X (ToF): todos opcionais, achados sozinhos
+       4 servos -> PCA9685 (0x60; canal de cada um = parametro s<N>_canal, padrao 1, 2, 14, 15) e, os 3 primeiros,
+       tambem nos GPIO 25/26/27; qual deles e a garra = parametro garra_servo
+       INA219 (bateria), MPU-6050 (rumo), ToF VL53L1X ou VL53L0X (pelo ID): todos opcionais, achados sozinhos
 ESP32 --TELEMETRIA 50 Hz / STATUS 5 Hz / RESPOSTA (texto)--> Pi
 ```
 
 | Arquivo | Papel |
 |---|---|
 | `esp32_locomocao/config.h` | O que é **fixo**: pinos, endereços I2C, canais dos servos. Mudou a fiação? Mude aqui e grave. |
-| `esp32_locomocao/parametros.h` | O que se **calibra** (48 parâmetros): nome, padrão, faixa e explicação de cada um. |
+| `esp32_locomocao/parametros.h` | O que se **calibra** (59 parâmetros): nome, padrão, faixa e explicação de cada um. |
 | `esp32_locomocao/esp32_locomocao.ino` | Programa principal: motores, encoders, servos, sensores, comandos de texto, protocolo e watchdog. |
 | `esp32_locomocao/sensores.h` | PCA9685, INA219, MPU-6050 e VL53L0X, sem bibliotecas externas além do VL53L0X. |
-| `esp32_locomocao/VL53L0X.*` | Biblioteca Pololu VL53L0X 1.3.1 copiada para a pasta (licença em `LICENSE_VL53L0X.txt`), então não precisa instalar nada. |
+| `esp32_locomocao/VL53L0X.*`, `VL53L1X.*` | Bibliotecas Pololu VL53L0X e VL53L1X 1.3.1 copiadas para a pasta (licenças em `LICENSE_*.txt`), então não precisa instalar nada. O firmware escolhe pelo ID do sensor; o do robô é um **VL53L1X**. |
 | `esp32_locomocao/protocolo.h` | Protocolo binário, igual ao `controle/protocolo_esp32.py`. |
 | `esp32_locomocao/controle_roda.h` | Cinemática diferencial, PI da roda e medidor de velocidade. |
 | `teste_host/rodar_testes.sh` | Testes no computador, sem ESP32: protocolo C++↔Python, PI contra o modelo do motor e tabela de parâmetros. |
@@ -61,8 +62,9 @@ Monitor Serial a **460800** com "Nova linha" (ou o terminal da página). `ajuda`
 | `info` · `scan` · `tel` | estado geral · endereços I2C · uma linha de telemetria |
 | `params [prefixo]` · `p NOME [VALOR]` | lista · lê/muda um parâmetro (vale na hora) |
 | `salvar` · `padrao` | grava na flash · volta ao padrão do firmware (na RAM) |
-| `servo N GRAUS` · `servo N off` · `servos on/off` · `repouso` | servo N = 1 ombro, 2 cotovelo, 3 garra; sempre limitado a `sN_min..sN_max` |
-| `garra abrir/fechar` · `braco G1 G2 [G3]` | posições `garra_aberta/fechada` · os três de uma vez |
+| `servo N GRAUS` · `servo N off` · `servos on/off` · `repouso` | servo N = 1..4 (canal `sN_canal` do PCA9685); sempre limitado a `sN_min..sN_max` |
+| `garra abrir/fechar` · `braco G1 G2 [G3 G4]` | servo `garra_servo` em `garra_aberta/fechada` · vários de uma vez |
+| `i2c END REG [N]` · `i2c16 END REG [N]` | lê registrador cru (diagnóstico) |
 | `marcar N min/max/rep/aberta/fechada` | grava a posição **atual** do servo N como limite/repouso |
 | `motor a/b PWM [SEG]` | teste de motor, PWM -1..1, até 5 s (liga a ponte sozinho; não precisa de MODE) |
 | `calib_enc` · `zerar` · `parar` | acerta o sinal dos encoders · zera encoders e rumo · para tudo |
@@ -83,10 +85,10 @@ Monitor Serial a **460800** com "Nova linha" (ou o terminal da página). `ajuda`
 |---|---|
 | `teste_host/rodar_testes.sh`: protocolo C++↔Python (CMD_VEL, MODE, TEXTO, TELEMETRIA, STATUS, quadro partido, CRC errado) | ok |
 | PI contra a planta do relatório (K 17,8, τ 0,10 s), ±8 rad/s, motor 33% mais fraco / 35% mais forte | 95% em 0,21 s, sobressinal 0,1% (1,6% / 14,5%), erro < 0,1% |
-| Tabela de parâmetros: nomes ≤ 15 letras (NVS), faixas, nenhum campo sem parâmetro, inverter motor inverte encoder | ok (48 parâmetros) |
+| Tabela de parâmetros: nomes ≤ 15 letras (NVS), faixas, nenhum campo sem parâmetro, inverter motor inverte encoder | ok (59 parâmetros) |
 | Compilação para ESP32 (core 3.3.12, `--warnings all`) | sem avisos; 342 KB (26%) |
 | `painel_robo.py --simulado`: dirigir, homem-morto (0,3 s sem comando → v = w = 0; 1,5 s sem a página → motores desligados), servos e limites, parâmetros fora da faixa recusados, `calib_enc` | ok |
 | `robo_agente.py`: `cmd/gripper` e `cmd/arm` viram `garra abrir/fechar` e `braco G1 G2` | ok (sem broker, chamando o agente direto) |
 
-**No ESP32 real (09/12, ESP32 no USB do Mac, robô suspenso):** comandos de texto, testes de motor e parâmetros na flash funcionam. Os **dois motores giram para frente** com `+` (A = roda direita, B = esquerda: `motor_esq = 1`). **Os encoders estão cruzados** na fiação (o do motor A chega nos GPIO 36/39): `troca_enc = 1` resolve. Com isso, ~1170 contagens/s a PWM 0,6 nos dois e sinal certo. A calibração continuou salva depois de reiniciar o ESP32. Gravar de novo (`gravar_esp32.sh`) não apaga a calibração: a NVS (0x9000–0xDFFF) é pulada.
-**Ainda falta:** o I2C não achou nenhum dispositivo (`scan` vazio, mesmo com a bateria ligada): conferir SDA 21 / SCL 22, 3,3 V e GND dos sensores. Servos ainda não testados.
+**No robô (10/12, ESP32 no USB do Pi, tudo ligado):** os 4 dispositivos I2C respondem (PCA9685 0x60, INA219 0x40, MPU-6050 0x68, ToF 0x29). O ToF é um **VL53L1X** (ID 0xEACC), não o L0X do diagrama; o firmware aceita os dois. Os 4 servos (canais 1, 2, 14, 15, do teste da eletrônica) recebem comando. Rodas: A = direita, B = esquerda, os dois invertidos (`inv_a = 1`, `inv_b = 0`); a fiação dos encoders mudou de 09/12 para 10/12 (cruzados → certos), e `calib_enc` / `troca_enc` acertam isso sem mexer em fio. A calibração fica na flash e sobrevive a regravar o firmware.
+**INA219:** a corrente bate (~300–500 mA parado), mas a tensão do barramento dá 0 V. Ele parece estar no fio **negativo** (ou sem GND comum com a bateria); para medir a bateria, o VIN+/VIN- tem de estar no fio **positivo**, com GND comum.

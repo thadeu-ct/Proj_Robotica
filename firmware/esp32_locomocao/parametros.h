@@ -19,9 +19,9 @@ struct Parametros {
   // ------------------------------------------------------------ rodas
   float malha, motor_esq, inv_a, inv_b, inv_enc_a, inv_enc_b, troca_enc, ganho_a, ganho_b;
   float zona_morta, duty_max, k_planta, kp, ki, ff, tau, cpr, raio, bitola, acel, wmax, watchdog;
-  // ------------------------------------------------------------ servos: 1 ombro, 2 cotovelo, 3 garra
-  float s_min[3], s_max[3], s_rep[3], s_us0[3], s_us180[3], s_vel[3];
-  float garra_aberta, garra_fechada, servo_saida, pca_end, servo_boot;
+  // ------------------------------------------------------------ servos 1..4 (canal do PCA9685 em s<N>_canal)
+  float s_canal[4], s_min[4], s_max[4], s_rep[4], s_us0[4], s_us180[4], s_vel[4];
+  float garra_servo, garra_aberta, garra_fechada, servo_saida, pca_end, servo_boot;
   // ------------------------------------------------------------ sensores
   float shunt, bat_min, imu_inv;
 };
@@ -62,27 +62,38 @@ static const DefParam DEF_PARAMS[] = {
   {"wmax",         PR_(wmax),            16,       1,       100,     "velocidade maxima de cada roda [rad/s]"},
   {"watchdog",     PR_(watchdog),        250,      100,     3000,    "ms sem quadro do Pi -> para tudo (ESPERA)"},
 
-  {"s1_min",       PV_(s_min, 0),        45,       0,       180,     "ombro: menor angulo permitido [graus]"},
-  {"s1_max",       PV_(s_max, 0),        135,      0,       180,     "ombro: maior angulo permitido [graus]"},
-  {"s1_rep",       PV_(s_rep, 0),        90,       0,       180,     "ombro: posicao de repouso [graus]"},
-  {"s1_us0",       PV_(s_us0, 0),        500,      300,     1500,    "ombro: pulso em 0 graus [us]"},
-  {"s1_us180",     PV_(s_us180, 0),      2500,     1500,    2800,    "ombro: pulso em 180 graus [us]"},
-  {"s1_vel",       PV_(s_vel, 0),        60,       0,       600,     "ombro: velocidade maxima [graus/s]; 0 = vai direto"},
-  {"s2_min",       PV_(s_min, 1),        45,       0,       180,     "cotovelo: menor angulo permitido [graus]"},
-  {"s2_max",       PV_(s_max, 1),        135,      0,       180,     "cotovelo: maior angulo permitido [graus]"},
-  {"s2_rep",       PV_(s_rep, 1),        90,       0,       180,     "cotovelo: posicao de repouso [graus]"},
-  {"s2_us0",       PV_(s_us0, 1),        500,      300,     1500,    "cotovelo: pulso em 0 graus [us]"},
-  {"s2_us180",     PV_(s_us180, 1),      2500,     1500,    2800,    "cotovelo: pulso em 180 graus [us]"},
-  {"s2_vel",       PV_(s_vel, 1),        60,       0,       600,     "cotovelo: velocidade maxima [graus/s]; 0 = vai direto"},
-  {"s3_min",       PV_(s_min, 2),        45,       0,       180,     "garra: menor angulo permitido [graus]"},
-  {"s3_max",       PV_(s_max, 2),        135,      0,       180,     "garra: maior angulo permitido [graus]"},
-  {"s3_rep",       PV_(s_rep, 2),        90,       0,       180,     "garra: posicao de repouso [graus]"},
-  {"s3_us0",       PV_(s_us0, 2),        500,      300,     1500,    "garra: pulso em 0 graus [us]"},
-  {"s3_us180",     PV_(s_us180, 2),      2500,     1500,    2800,    "garra: pulso em 180 graus [us]"},
-  {"s3_vel",       PV_(s_vel, 2),        120,      0,       600,     "garra: velocidade maxima [graus/s]; 0 = vai direto"},
-  {"garra_aberta", PR_(garra_aberta),    70,       0,       180,     "angulo do servo 3 com a garra ABERTA [graus]"},
-  {"garra_fechada",PR_(garra_fechada),   110,      0,       180,     "angulo do servo 3 com a garra FECHADA [graus]"},
-  {"servo_saida",  PR_(servo_saida),     0,        0,       2,       "0 = PCA9685 e GPIO 25/26/27 juntos; 1 = so PCA9685; 2 = so GPIO"},
+  {"s1_canal",     PV_(s_canal, 0),      1,        0,       15,      "servo 1: canal do PCA9685 (0..15). 10/12: o teste da eletronica usa 1, 2, 14 e 15"},
+  {"s1_min",      PV_(s_min, 0),   45,       0,      180,    "servo 1: menor angulo permitido [graus]"},
+  {"s1_max",      PV_(s_max, 0),   135,      0,      180,    "servo 1: maior angulo permitido [graus]"},
+  {"s1_rep",      PV_(s_rep, 0),   90,       0,      180,    "servo 1: posicao de repouso [graus]"},
+  {"s1_us0",      PV_(s_us0, 0),   500,      300,    1500,   "servo 1: pulso em 0 graus [us]"},
+  {"s1_us180",    PV_(s_us180, 0), 2500,     1500,   2800,   "servo 1: pulso em 180 graus [us]"},
+  {"s1_vel",      PV_(s_vel, 0),   60,       0,      600,    "servo 1: velocidade maxima [graus/s]; 0 = vai direto"},
+  {"s2_canal",     PV_(s_canal, 1),      2,        0,       15,      "servo 2: canal do PCA9685 (0..15). 10/12: o teste da eletronica usa 1, 2, 14 e 15"},
+  {"s2_min",      PV_(s_min, 1),   45,       0,      180,    "servo 2: menor angulo permitido [graus]"},
+  {"s2_max",      PV_(s_max, 1),   135,      0,      180,    "servo 2: maior angulo permitido [graus]"},
+  {"s2_rep",      PV_(s_rep, 1),   90,       0,      180,    "servo 2: posicao de repouso [graus]"},
+  {"s2_us0",      PV_(s_us0, 1),   500,      300,    1500,   "servo 2: pulso em 0 graus [us]"},
+  {"s2_us180",    PV_(s_us180, 1), 2500,     1500,   2800,   "servo 2: pulso em 180 graus [us]"},
+  {"s2_vel",      PV_(s_vel, 1),   60,       0,      600,    "servo 2: velocidade maxima [graus/s]; 0 = vai direto"},
+  {"s3_canal",     PV_(s_canal, 2),      14,       0,       15,      "servo 3: canal do PCA9685 (0..15). 10/12: o teste da eletronica usa 1, 2, 14 e 15"},
+  {"s3_min",      PV_(s_min, 2),   45,       0,      180,    "servo 3: menor angulo permitido [graus]"},
+  {"s3_max",      PV_(s_max, 2),   135,      0,      180,    "servo 3: maior angulo permitido [graus]"},
+  {"s3_rep",      PV_(s_rep, 2),   90,       0,      180,    "servo 3: posicao de repouso [graus]"},
+  {"s3_us0",      PV_(s_us0, 2),   500,      300,    1500,   "servo 3: pulso em 0 graus [us]"},
+  {"s3_us180",    PV_(s_us180, 2), 2500,     1500,   2800,   "servo 3: pulso em 180 graus [us]"},
+  {"s3_vel",      PV_(s_vel, 2),   60,       0,      600,    "servo 3: velocidade maxima [graus/s]; 0 = vai direto"},
+  {"s4_canal",     PV_(s_canal, 3),      15,       0,       15,      "servo 4: canal do PCA9685 (0..15). 10/12: o teste da eletronica usa 1, 2, 14 e 15"},
+  {"s4_min",      PV_(s_min, 3),   45,       0,      180,    "servo 4: menor angulo permitido [graus]"},
+  {"s4_max",      PV_(s_max, 3),   135,      0,      180,    "servo 4: maior angulo permitido [graus]"},
+  {"s4_rep",      PV_(s_rep, 3),   90,       0,      180,    "servo 4: posicao de repouso [graus]"},
+  {"s4_us0",      PV_(s_us0, 3),   500,      300,    1500,   "servo 4: pulso em 0 graus [us]"},
+  {"s4_us180",    PV_(s_us180, 3), 2500,     1500,   2800,   "servo 4: pulso em 180 graus [us]"},
+  {"s4_vel",      PV_(s_vel, 3),   60,       0,      600,    "servo 4: velocidade maxima [graus/s]; 0 = vai direto"},
+  {"garra_servo",  PR_(garra_servo),     3,        1,       4,       "qual servo (1..4) e a garra: os botoes abrir/fechar movem ele"},
+  {"garra_aberta", PR_(garra_aberta),    70,       0,       180,     "angulo do servo da garra com ela ABERTA [graus]"},
+  {"garra_fechada",PR_(garra_fechada),   110,      0,       180,     "angulo do servo da garra com ela FECHADA [graus]"},
+  {"servo_saida",  PR_(servo_saida),     0,        0,       2,       "0 = PCA9685 e GPIO 25/26/27 (servos 1-3) juntos; 1 = so PCA9685; 2 = so GPIO"},
   {"pca_end",      PR_(pca_end),         96,       64,      127,     "endereco I2C do PCA9685 em decimal (96 = 0x60, 64 = 0x40)"},
   {"servo_boot",   PR_(servo_boot),      0,        0,       1,       "1 = servos vao para o repouso ao ligar; 0 = soltos ate o 1o comando"},
 
@@ -116,7 +127,8 @@ inline int param_mudar(Parametros& p, const char* nome, float valor) {
   const DefParam& d = DEF_PARAMS[i];
   if (!(valor >= d.minimo && valor <= d.maximo)) return 2;   // tambem recusa NaN
   float* ptr = param_ptr(p, d);
-  bool chave = strncmp(nome, "inv_", 4) == 0 || strcmp(nome, "malha") == 0 || strcmp(nome, "motor_esq") == 0 || strcmp(nome, "troca_enc") == 0 ||
+  bool chave = strncmp(nome, "inv_", 4) == 0 || strcmp(nome, "malha") == 0 || strcmp(nome, "motor_esq") == 0 || strcmp(nome, "troca_enc") == 0 || strcmp(nome, "garra_servo") == 0 ||
+               strstr(nome, "_canal") != nullptr ||
                strcmp(nome, "servo_saida") == 0 || strcmp(nome, "servo_boot") == 0 || strcmp(nome, "imu_inv") == 0;
   if (chave) valor = roundf(valor);                          // 0/1/2: nada de 0,5
   float antes = *ptr;

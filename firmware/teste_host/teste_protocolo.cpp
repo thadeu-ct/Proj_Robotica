@@ -43,8 +43,8 @@ int main(int, char** argv) {
   for (size_t i = 0; i < n; i++) printf("%02x", q[i]);
   // 4) status montado aqui -> Python
   uint8_t cs[proto::TAM_STATUS];
-  const float g[3] = {90.0f, 45.5f, -1.0f};
-  proto::carga_status(cs, g, 0b101, 812.0f, 0.4f, -1.0f, 0b1011, 5, 2, 123456);
+  const float g[4] = {90.0f, 45.5f, -1.0f, 180.0f};
+  proto::carga_status(cs, g, 0b1101, 812.0f, 0.4f, -1.0f, 0b1011, 5, 2, 123456);
   n = proto::montar(q, proto::STATUS, 3, cs, proto::TAM_STATUS);
   printf("\n");
   for (size_t i = 0; i < n; i++) printf("%02x", q[i]);

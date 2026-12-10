@@ -38,13 +38,13 @@
 #define PINO_ENC_VCC       32   // alimentacao dos encoders por GPIO (HIGH)
 #define PINO_ENC_GND       33   //            referencia (LOW)
 
-// ---------------------------------------------------------------- servos MG996R (S1 ombro, S2 cotovelo, S3 garra)
-// O firmware manda o pulso pelas DUAS saidas ao mesmo tempo (parametro servo_saida = 0): canais do
-// PCA9685 e GPIO direto. Assim funciona com qualquer uma das duas ligacoes da eletronica.
-#define NUM_SERVOS         3
-static const uint8_t SERVO_CANAL_PCA[NUM_SERVOS] = {0, 1, 2};      // PCA9685.ino: canais 0, 1, 2
-static const uint8_t SERVO_GPIO[NUM_SERVOS]      = {25, 26, 27};   // pinout.md: GPIO 25, 26, 27
-static const char* const SERVO_NOME[NUM_SERVOS]  = {"ombro", "cotovelo", "garra"};
+// ---------------------------------------------------------------- servos MG996R (braco e garra)
+// O canal do PCA9685 de cada servo e PARAMETRO (s<N>_canal; padrao 1, 2, 14, 15, os do teste da eletronica de
+// 10/12), e qual deles e a garra tambem (garra_servo). Os servos 1-3 tambem saem nos GPIO 25/26/27 (pinout.md),
+// ao mesmo tempo (parametro servo_saida = 0): funciona com qualquer uma das duas ligacoes.
+#define NUM_SERVOS         4
+#define SEM_GPIO           255
+static const uint8_t SERVO_GPIO[NUM_SERVOS] = {25, 26, 27, SEM_GPIO};
 #define SERVO_FREQ_HZ      50
 #define SERVO_PWM_BITS     16     // so para a saida por GPIO (LEDC): 20 ms / 65536 = 0,3 us de resolucao
 

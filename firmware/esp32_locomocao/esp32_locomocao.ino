@@ -3,8 +3,8 @@
 //
 //   Pi --CMD_VEL/MODE/TEXTO pela USB--> ESP32 --TELEMETRIA 50 Hz / STATUS 5 Hz / RESPOSTA--> Pi
 //   Rodas: cinematica inversa -> malha ABERTA (PWM direto) ou PI por roda com encoder -> DRV8833
-//   Servos: S1 ombro, S2 cotovelo, S3 garra (PCA9685 e/ou GPIO 25/26/27), com limites e velocidade
-//   Sensores: INA219 (bateria), MPU-6050 (rumo), VL53L0X (ToF). Todos opcionais.
+//   Servos: 4 no PCA9685 (canal de cada um e parametro; 1-3 tambem nos GPIO 25/26/27), com limites e velocidade
+//   Sensores: INA219 (bateria), MPU-6050 (rumo), ToF VL53L1X ou VL53L0X. Todos opcionais.
 //
 // Calibrar: tudo o que se ajusta esta em parametros.h e muda com o robo ligado, sem recompilar:
 //   - pagina do Pi: controle/painel_robo.py (camera + dirigir + servos + parametros), ou
@@ -178,12 +178,15 @@ static float limitar_servo(uint8_t i, float g) {
 }
 static float graus_para_us(uint8_t i, float g) { return P.s_us0[i] + (P.s_us180[i] - P.s_us0[i]) * g / 180.0f; }
 
+static uint8_t canal_pca(uint8_t i) { return (uint8_t)P.s_canal[i]; }
+static uint8_t servo_garra() { uint8_t g = (uint8_t)P.garra_servo; return g >= 1 && g <= NUM_SERVOS ? g - 1 : 2; }
+
 static void servo_saida(uint8_t i, float us) {           // us <= 0: sem pulso
   int saida = (int)P.servo_saida;
-  if (saida != 2) pca.pulso(SERVO_CANAL_PCA[i], us);
+  pca.pulso(canal_pca(i), saida != 2 ? us : 0);           // saida que nao e usada fica sem pulso
+  if (SERVO_GPIO[i] == SEM_GPIO) return;
   uint32_t d = (saida != 1 && us > 0) ? (uint32_t)(us * SERVO_PWM_MAX * SERVO_FREQ_HZ / 1e6f + 0.5f) : 0;
   pwm_escrever(SERVO_GPIO[i], canal_servo(i), d);
-  if (saida == 2) pca.pulso(SERVO_CANAL_PCA[i], 0);     // saida que nao e usada fica sem pulso
 }
 
 static void servo_mover(uint8_t i, float graus) {
@@ -229,7 +232,19 @@ static void i2c_procurar(bool avisar) {
   if (!pca.ok && pca.iniciar((uint8_t)P.pca_end)) { servos_reenviar(); if (avisar) responder("i2c: PCA9685 encontrado (0x%02X)", (int)P.pca_end); }
   if (!ina.ok && ina.iniciar() && avisar) responder("i2c: INA219 encontrado (0x40)");
   if (!mpu.ok && mpu.iniciar()) { mpu.calibrar(); if (avisar) responder("i2c: MPU-6050 encontrado (0x68), giro calibrado"); }
-  if (!tof.ok && tof.iniciar() && avisar) responder("i2c: VL53L0X encontrado (0x29)");
+  if (!tof.ok && tof.iniciar() && avisar) responder("i2c: ToF %s encontrado (0x29)", tof.modelo());
+  static bool avisou_tof = false;
+  if (avisar && !tof.ok && !avisou_tof && i2c::existe(END_TOF)) {   // responde em 0x29 mas nao iniciou: qual modelo e?
+    avisou_tof = true;
+    uint8_t id0 = 0, id1[2] = {0, 0};
+    i2c::ler(END_TOF, 0xC0, &id0, 1);                      // VL53L0X: 0xEE
+    Wire.beginTransmission(END_TOF); Wire.write(0x01); Wire.write(0x0F);
+    if (Wire.endTransmission(false) == 0 && Wire.requestFrom((uint8_t)END_TOF, (uint8_t)2) == 2) {
+      id1[0] = Wire.read(); id1[1] = Wire.read();          // VL53L1X: 0xEA 0xCC
+    }
+    responder("i2c: ToF em 0x29 nao iniciou. id(0xC0)=0x%02X (L0X=0xEE), id(0x010F)=0x%02X%02X (L1X=0xEACC)",
+              id0, id1[0], id1[1]);
+  }
 }
 
 // ================================================================ estado da locomocao
@@ -372,22 +387,23 @@ static void listar_meta(const char* filtro) {
 static void info() {
   responder("versao %s | modo %d | falhas 0x%02X | malha %s | ponte %s", VERSAO, modo, falhas,
             P.malha > 0.5f ? "fechada(PI)" : "aberta", digitalRead(PINO_NSLEEP) ? "LIGADA" : "desligada");
-  responder("i2c: PCA9685 %s, INA219 %s, MPU-6050 %s, VL53L0X %s", pca.ok ? "ok" : "--", ina.ok ? "ok" : "--",
-            mpu.ok ? "ok" : "--", tof.ok ? "ok" : "--");
+  responder("i2c: PCA9685 %s, INA219 %s, MPU-6050 %s, ToF %s", pca.ok ? "ok" : "--", ina.ok ? "ok" : "--",
+            mpu.ok ? "ok" : "--", tof.ok ? tof.modelo() : "--");
   responder("bateria %.2f V, %.0f mA | rumo %.1f graus | tof %u mm", ina.tensao_v, ina.corrente_ma, mpu.rumo_graus,
             tof.mm);
   responder("encoders A %ld, B %ld | pwm A %+.2f, B %+.2f | roda esq = motor %s", (long)ler_contagem(0),
             (long)ler_contagem(1), pwm_atual[0], pwm_atual[1], m_esq() == 0 ? "A" : "B");
   for (uint8_t i = 0; i < NUM_SERVOS; i++)
-    responder("servo %d (%s): %s, em %.1f, alvo %.1f graus (limites %g..%g, repouso %g)", i + 1, SERVO_NOME[i],
-              servo[i].ligado ? "ligado" : "solto", servo[i].atual, servo[i].alvo, P.s_min[i], P.s_max[i], P.s_rep[i]);
+    responder("servo %d (canal %d%s): %s, em %.1f, alvo %.1f graus (limites %g..%g, repouso %g)", i + 1, canal_pca(i),
+              i == servo_garra() ? ", garra" : "", servo[i].ligado ? "ligado" : "solto", servo[i].atual, servo[i].alvo,
+              P.s_min[i], P.s_max[i], P.s_rep[i]);
 }
 
 static void scan() {
   int n = 0;
   for (uint8_t e = 1; e < 127; e++)
     if (i2c::existe(e)) {
-      const char* nome = e == END_INA219 ? "INA219" : e == END_MPU6050 ? "MPU-6050" : e == END_TOF ? "VL53L0X"
+      const char* nome = e == END_INA219 ? "INA219" : e == END_MPU6050 ? "MPU-6050" : e == END_TOF ? "ToF (VL53L1X/L0X)"
                        : e == (uint8_t)P.pca_end ? "PCA9685" : e == 0x70 ? "PCA9685 (all-call)" : "?";
       responder("scan: 0x%02X %s", e, nome);
       n++;
@@ -396,13 +412,29 @@ static void scan() {
             (int)P.pca_end);
 }
 
+// Le N bytes crus de um registrador (diagnostico): "i2c 0x29 0xC0 1" (registrador de 8 bits) ou
+// "i2c16 0x29 0x010F 2" (registrador de 16 bits, como no VL53L1X)
+static void ler_i2c_cru(const char* se, const char* sr, const char* sn, bool reg16) {
+  long e = strtol(se, nullptr, 0), r = strtol(sr, nullptr, 0), n = sn ? strtol(sn, nullptr, 0) : 1;
+  if (e < 1 || e > 127 || n < 1 || n > 16) return responder("uso: i2c END REG [N]  |  i2c16 END REG [N]");
+  Wire.beginTransmission((uint8_t)e);
+  if (reg16) Wire.write((uint8_t)(r >> 8));
+  Wire.write((uint8_t)(r & 0xFF));
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom((uint8_t)e, (uint8_t)n) != n)
+    return responder("i2c 0x%02lX reg 0x%lX: sem resposta", e, r);
+  char txt[64] = {0};
+  for (long i = 0; i < n; i++) snprintf(txt + strlen(txt), sizeof txt - strlen(txt), " %02X", Wire.read());
+  responder("i2c 0x%02lX reg 0x%lX:%s", e, r, txt);
+}
+
 static void ajuda() {
   responder("--- comandos (um por linha) ---");
   responder("info | scan | tel | params [prefixo] | params_info [prefixo] | ajuda");
   responder("p NOME [VALOR]  le/muda parametro (vale na hora) | salvar | padrao");
   responder("servo N GRAUS | servo N off | servos on|off | repouso | garra abrir|fechar");
-  responder("braco G1 G2 [G3]  (ombro, cotovelo, garra) | marcar N min|max|rep");
+  responder("braco G1 G2 [G3 G4]  (servos 1..4) | marcar N min|max|rep|aberta|fechada");
   responder("motor a|b PWM [SEG]  (teste, PWM -1..1, max 5 s) | calib_enc | parar | zerar");
+  responder("i2c END REG [N] | i2c16 END REG [N]  (le registrador cru, diagnostico)");
 }
 
 // Le um numero do texto; devolve false se nao for numero
@@ -424,6 +456,10 @@ static void comando(char* linha) {
   if (!strcmp(c, "ajuda") || !strcmp(c, "help") || !strcmp(c, "?")) return ajuda();
   if (!strcmp(c, "info")) return info();
   if (!strcmp(c, "scan")) return scan();
+  if (!strcmp(c, "i2c") || !strcmp(c, "i2c16")) {
+    if (n < 3) return responder("uso: i2c END REG [N]  |  i2c16 END REG [N]");
+    return ler_i2c_cru(tok[1], tok[2], n > 3 ? tok[3] : nullptr, c[3] == '1');
+  }
   if (!strcmp(c, "params")) return listar_parametros(n > 1 ? tok[1] : nullptr);
   if (!strcmp(c, "params_info")) return listar_meta(n > 1 ? tok[1] : nullptr);
   if (!strcmp(c, "tel")) {
@@ -441,7 +477,10 @@ static void comando(char* linha) {
       if (r == 2) return responder("erro: %s fora da faixa %g..%g", tok[1], DEF_PARAMS[i].minimo, DEF_PARAMS[i].maximo);
       aplicar_parametros();
       if (!strcmp(tok[1], "pca_end")) { pca.ok = false; i2c_procurar(true); }
-      if (!strcmp(tok[1], "servo_saida")) servos_reenviar();
+      if (!strcmp(tok[1], "servo_saida") || strstr(tok[1], "_canal")) {   // canal antigo fica sem pulso
+        for (uint8_t k = 0; k < 16; k++) pca.pulso(k, 0);
+        servos_reenviar();
+      }
       if (!strcmp(tok[1], "inv_a")) responder("inv_enc_a=%g", P.inv_enc_a);
       if (!strcmp(tok[1], "inv_b")) responder("inv_enc_b=%g", P.inv_enc_b);
     }
@@ -480,13 +519,14 @@ static void comando(char* linha) {
   if (!strcmp(c, "garra")) {
     if (n < 2) return responder("uso: garra abrir|fechar");
     bool abrir = !strcmp(tok[1], "abrir") || !strcmp(tok[1], "open");
-    servo_mover(2, abrir ? P.garra_aberta : P.garra_fechada);
-    return responder("garra %s (servo 3 alvo %.1f)", abrir ? "abrindo" : "fechando", servo[2].alvo);
+    uint8_t g = servo_garra();
+    servo_mover(g, abrir ? P.garra_aberta : P.garra_fechada);
+    return responder("garra %s (servo %d alvo %.1f)", abrir ? "abrindo" : "fechando", g + 1, servo[g].alvo);
   }
   if (!strcmp(c, "braco")) {
     for (int k = 1; k < n && k <= NUM_SERVOS; k++)
       if (numero(tok[k], &v)) servo_mover((uint8_t)(k - 1), v);
-    return responder("braco alvo %.1f %.1f %.1f", servo[0].alvo, servo[1].alvo, servo[2].alvo);
+    return responder("braco alvo %.1f %.1f %.1f %.1f", servo[0].alvo, servo[1].alvo, servo[2].alvo, servo[3].alvo);
   }
   if (!strcmp(c, "marcar")) {           // grava a posicao ATUAL do servo como limite/repouso
     if (n < 3 || !numero(tok[1], &v) || v < 1 || v > NUM_SERVOS) return responder("uso: marcar N min|max|rep|aberta|fechada");
@@ -575,7 +615,8 @@ static void enviar_telemetria() {
 
 static void enviar_status() {
   uint8_t carga[proto::TAM_STATUS];
-  float g[3] = {servo[0].atual, servo[1].atual, servo[2].atual};
+  float g[NUM_SERVOS];
+  for (uint8_t i = 0; i < NUM_SERVOS; i++) g[i] = servo[i].atual;
   uint8_t lig = 0;
   for (uint8_t i = 0; i < NUM_SERVOS; i++) lig |= servo[i].ligado ? (1 << i) : 0;
   uint8_t flags = (P.malha > 0.5f ? proto::FLAG_MALHA_FECHADA : 0) | (teste.ativo ? proto::FLAG_TESTE : 0) |
@@ -611,6 +652,7 @@ void setup() {
   aplicar_parametros();
 
   for (uint8_t i = 0; i < NUM_SERVOS; i++) {
+    if (SERVO_GPIO[i] == SEM_GPIO) continue;
     pwm_iniciar(SERVO_GPIO[i], canal_servo(i), SERVO_FREQ_HZ, SERVO_PWM_BITS);
     pwm_escrever(SERVO_GPIO[i], canal_servo(i), 0);
   }

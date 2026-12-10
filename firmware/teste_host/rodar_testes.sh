@@ -31,7 +31,7 @@ ok = (t["enc_esq"], t["enc_dir"], t["v_esq_m_s"], t["bateria_v"], t["modo"], t["
 print("telemetria C++ -> Python:", "ok" if ok else f"FALHOU {t}")
 s = p.decodificar_status(p.Decodificador().alimentar(bytes.fromhex(sys.argv[3]))[0][2])
 ok2 = s == p.decodificar_status(p.Decodificador().alimentar(
-    p.montar_status(3, (900, 455, -10), 0b101, 812, 400, -1000, 0b1011, 5, 2, 123456))[0][2])
+    p.montar_status(3, (900, 455, -10, 1800), 0b1101, 812, 400, -1000, 0b1011, 5, 2, 123456))[0][2])
 print("status C++ -> Python:", "ok" if ok2 else f"FALHOU {s}")
 sys.exit(0 if ok and ok2 else 1)
 PY

@@ -23,8 +23,8 @@ Tipos (ESP32 -> Pi):
          rumo int16 [centesimos de grau, -18000..18000], tof uint16 [mm; 0 = sem leitura]
        bits de falhas: 0 watchdog (ficou sem quadro do Pi), 1 bateria baixa, 2 nFAULT do DRV8833,
                        3 erro I2C (algum dos 4 dispositivos ausente), 4..7 reservados
-    0x82 STATUS a 5 Hz, 21 bytes, struct "<hhhBhhhBBHI":
-         servo1..3 int16 [decimos de grau, posicao atual], servos_ligados uint8 (bit i = servo i+1),
+    0x82 STATUS a 5 Hz, 23 bytes, struct "<hhhhBhhhBBHI":
+         servo1..4 int16 [decimos de grau, posicao atual], servos_ligados uint8 (bit i = servo i+1),
          corrente int16 [mA, INA219], pwm_a, pwm_b int16 [por mil, com sinal; motor A e B],
          i2c uint8 (bit0 PCA9685, bit1 INA219, bit2 MPU-6050, bit3 ToF),
          flags uint8 (bit0 malha fechada/PI, bit1 teste de motor rodando, bit2 ponte H ligada),
@@ -107,7 +107,7 @@ def decodificar_telemetria(carga: bytes) -> dict:
             "rumo_graus": rumo / 100, "tof_cm": (tof / 10) if tof else None}
 
 
-FORMATO_STATUS = "<hhhBhhhBBHI"             # 21 bytes; ver docstring do modulo
+FORMATO_STATUS = "<hhhhBhhhBBHI"            # 23 bytes; ver docstring do modulo
 I2C_NOMES = ("pca9685", "ina219", "mpu6050", "tof")
 
 
@@ -121,8 +121,8 @@ def decodificar_status(carga: bytes) -> dict:
     """Carga de um quadro STATUS -> dict."""
     if len(carga) != struct.calcsize(FORMATO_STATUS):
         raise ValueError(f"status com {len(carga)} bytes (esperado {struct.calcsize(FORMATO_STATUS)})")
-    s1, s2, s3, lig, ma, pa, pb, i2c, flags, crc, ms = struct.unpack(FORMATO_STATUS, carga)
-    return {"servos_graus": [s1 / 10, s2 / 10, s3 / 10], "servos_ligados": [bool(lig >> i & 1) for i in range(3)],
+    s1, s2, s3, s4, lig, ma, pa, pb, i2c, flags, crc, ms = struct.unpack(FORMATO_STATUS, carga)
+    return {"servos_graus": [s1 / 10, s2 / 10, s3 / 10, s4 / 10], "servos_ligados": [bool(lig >> i & 1) for i in range(4)],
             "corrente_ma": ma, "pwm_a": pa / 1000, "pwm_b": pb / 1000,
             "i2c": {n: bool(i2c >> i & 1) for i, n in enumerate(I2C_NOMES)},
             "malha_fechada": bool(flags & 1), "teste_motor": bool(flags & 2), "ponte_ligada": bool(flags & 4),
@@ -193,9 +193,9 @@ if __name__ == "__main__":
     t = decodificar_telemetria(tel[0][2])
     assert t["bateria_v"] == 11.85 and t["falhas"] == ["watchdog", "bateria_baixa"] and t["rumo_graus"] == -45.2, t
     assert t["tof_cm"] == 21.5 and t["enc_dir"] == -56, t
-    st = Decodificador().alimentar(montar_status(3, (900, 455, -10), 0b101, 812, 400, -1000, 0b1011, 5, 2, 123456))
+    st = Decodificador().alimentar(montar_status(3, (900, 455, -10, 1800), 0b1101, 812, 400, -1000, 0b1011, 5, 2, 123456))
     s = decodificar_status(st[0][2])
-    assert s["servos_graus"] == [90.0, 45.5, -1.0] and s["servos_ligados"] == [True, False, True], s
+    assert s["servos_graus"] == [90.0, 45.5, -1.0, 180.0] and s["servos_ligados"] == [True, False, True, True], s
     assert s["i2c"] == {"pca9685": True, "ina219": True, "mpu6050": False, "tof": True} and s["pwm_b"] == -1.0, s
     assert s["malha_fechada"] and not s["teste_motor"] and s["ponte_ligada"] and s["tempo_s"] == 123.456, s
     tx = Decodificador().alimentar(montar_texto("servo 1 90\n", 4))
