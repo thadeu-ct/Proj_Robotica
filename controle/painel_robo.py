@@ -15,6 +15,9 @@ O que faz:
   - repassa comandos de texto ao ESP32 (quadro TEXTO: "servo 1 90", "p duty_max 0.5", "salvar"...) e mostra as
     respostas; le a TELEMETRIA (50 Hz) e o STATUS (5 Hz).
   - a camera vem direto do camera_server do Pi (http://IP_DO_PI:8080/stream), aberto pelo painel.sh.
+  - SEGUIR APRILTAG: escuta o controle/seguir_tag.py --agente (UDP 127.0.0.1:8095, mesmo formato do agente MQTT) e,
+    com o botao ligado na pagina, manda o (v, w) dele. Tecla/botao de direcao apertado tem prioridade; PARAR desliga.
+    Sem datagrama do seguidor por 0,35 s -> v = w = 0.
 NAO rode junto com o agente MQTT nem com o seguir_tag.py --motores: os tres querem a mesma serial.
 """
 import argparse
@@ -52,6 +55,7 @@ p.add_argument("--simulado", action="store_true", help="sem ESP32: simula um (pa
 p.add_argument("--v-max", type=float, default=0.30, help="m/s com a direcao em 100%%")
 p.add_argument("--w-max", type=float, default=2.5, help="rad/s com a direcao em 100%%")
 p.add_argument("--camera", default="", help="URL do MJPEG (padrao: http://<host da pagina>:8080/stream)")
+p.add_argument("--udp", type=int, default=8095, help="porta UDP do seguir_tag.py --agente (0 = desliga)")
 args = p.parse_args()
 
 HOMEM_MORTO_S = 0.3          # sem /api/vel da pagina por isso -> v = w = 0
@@ -357,6 +361,8 @@ class Robo:
         self.n_log = 0
         self.conectado_antes = False
         self.fila_texto = collections.deque()
+        self.auto = False                    # SEGUIR APRILTAG ligado na pagina
+        self.seguidor, self.t_seguidor = None, 0.0   # ultimo datagrama do seguir_tag.py
 
     def anotar(self, texto, origem="esp"):
         with self.lock:
@@ -416,6 +422,37 @@ class Robo:
                 except ValueError as e:
                     self.anotar(f"quadro invalido: {e}", "painel")
 
+    def laco_udp(self):
+        import socket
+        sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sk.bind(("127.0.0.1", args.udp))
+        except OSError as e:
+            self.anotar(f"UDP {args.udp} ocupado ({e}): seguir_tag nao vai chegar (agente MQTT rodando?)", "painel")
+            return
+        log(f"seguidor: escutando UDP 127.0.0.1:{args.udp}")
+        while True:
+            try:
+                d = json.loads(sk.recv(2048))
+                self.seguidor = {"v": float(d.get("v", 0)), "w": float(d.get("w", 0)),
+                                 "estado": str(d.get("estado", "")), "tag": d.get("tag")}
+                self.t_seguidor = time.time()
+            except (ValueError, TypeError, AttributeError):
+                continue
+
+    def velocidade(self, agora):
+        """(v [m/s], w [rad/s], modo) que vai para o ESP32 agora."""
+        if not self.ligado:
+            return 0.0, 0.0, proto.MODO_ESPERA
+        manual = agora - self.t_vel < HOMEM_MORTO_S and (self.v or self.w)
+        if manual:
+            return self.v * args.v_max, self.w * args.w_max, proto.MODO_MANUAL
+        if self.auto:
+            if self.seguidor and agora - self.t_seguidor < 0.35:
+                return self.seguidor["v"], self.seguidor["w"], proto.MODO_AUTONOMO
+            return 0.0, 0.0, proto.MODO_AUTONOMO
+        return 0.0, 0.0, proto.MODO_MANUAL
+
     def laco_envio(self):
         t_modo = t_pedido = 0.0
         while True:
@@ -441,13 +478,11 @@ class Robo:
             if self.fila_texto:
                 self.io.escrever(proto.montar_texto(self.fila_texto.popleft(), self.prox_seq()))
             # modo: na hora em que muda e a cada 1 s (o ESP32 cai para ESPERA no watchdog)
-            modo = proto.MODO_MANUAL if self.ligado else proto.MODO_ESPERA
+            v, w, modo = self.velocidade(agora)
+            self.enviado = (v, w)
             if agora - t_modo > 1.0 or modo != getattr(self, "_modo_enviado", None):
                 self.io.escrever(proto.montar_modo(modo, self.prox_seq()))
                 self._modo_enviado, t_modo = modo, agora
-            v = w = 0.0
-            if self.ligado and agora - self.t_vel < HOMEM_MORTO_S:
-                v, w = self.v * args.v_max, self.w * args.w_max
             self.io.escrever(proto.montar_cmd_vel(v, w, self.prox_seq()))
 
     def estado(self, desde):
@@ -462,8 +497,9 @@ class Robo:
                 "tel": self.tel, "idade_tel": round(agora - self.t_tel, 2) if self.t_tel else None,
                 "status": self.status, "idade_status": round(agora - self.t_status, 2) if self.t_status else None,
                 "pv": self.pv, "log": log, "log_n": self.n_log,
-                "enviando": {"v": round(self.v * args.v_max, 3) if self.ligado and agora - self.t_vel < HOMEM_MORTO_S else 0,
-                             "w": round(self.w * args.w_max, 3) if self.ligado and agora - self.t_vel < HOMEM_MORTO_S else 0},
+                "enviando": {"v": round(getattr(self, "enviado", (0, 0))[0], 3), "w": round(getattr(self, "enviado", (0, 0))[1], 3)},
+                "auto": self.auto,
+                "seguidor": dict(self.seguidor, idade=round(agora - self.t_seguidor, 2)) if self.seguidor else None,
             }
 
 
@@ -520,8 +556,12 @@ class Handler(BaseHTTPRequestHandler):
             robo.t_pagina = time.time()
             robo.anotar("motores LIGADOS (MANUAL)" if robo.ligado else "motores desligados (ESPERA)", "painel")
             return self.responder(200, {"ok": True, "ligado": robo.ligado})
+        if u == "/api/auto":
+            robo.auto = bool(d.get("on"))
+            robo.anotar("SEGUIR APRILTAG ligado" if robo.auto else "seguir AprilTag desligado", "painel")
+            return self.responder(200, {"ok": True, "auto": robo.auto})
         if u == "/api/parar":
-            robo.ligado, robo.v, robo.w = False, 0.0, 0.0
+            robo.ligado, robo.v, robo.w, robo.auto = False, 0.0, 0.0, False
             robo.fila_texto.appendleft("parar")
             robo.anotar("PARAR", "painel")
             return self.responder(200, {"ok": True})
@@ -538,6 +578,8 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     threading.Thread(target=robo.laco_leitura, daemon=True).start()
     threading.Thread(target=robo.laco_envio, daemon=True).start()
+    if args.udp:
+        threading.Thread(target=robo.laco_udp, daemon=True).start()
     srv = ThreadingHTTPServer(("0.0.0.0", args.porta), Handler)
     srv.daemon_threads = True
     log(f"painel em http://0.0.0.0:{args.porta}  ({'ESP32 SIMULADO' if args.simulado else 'serial ' + args.serial})")

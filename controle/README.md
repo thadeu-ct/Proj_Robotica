@@ -25,6 +25,8 @@ python3 controle/painel_robo.py --simulado   # sem robô: ESP32 de mentira, para
 - **Braço e garra**: cada servo com slider, ±1/±10, ligar/soltar, repouso e **marcar mín/máx/repouso** (e aberta/fechada na garra).
 - **Rodas**: teste de cada motor, sentido, qual é a esquerda, calibração automática dos encoders, contagens por volta, ganhos, zona morta e malha aberta/PI.
 - **Todos os parâmetros**: tabela gerada pelo próprio firmware (`params_info`), com faixa, padrão e explicação. "Salvar no ESP32" grava na flash; "Exportar valores" gera a lista para virar o padrão em `firmware/esp32_locomocao/parametros.h`.
+- **Seguir AprilTag**: no Pi, `seguir_tag.py --agente --tag -1` manda (v, w) por UDP 127.0.0.1:8095 ao painel (o mesmo formato do agente MQTT). O painel mostra o estado do seguidor e a tag; o botão **SEGUIR APRILTAG** liga os motores e passa a usar esse (v, w). Tecla ou botão de direção apertado tem prioridade; seguidor calado por 0,35 s → v = w = 0; PARAR desliga. Testado no simulador (10/12) e com a tag real (o seguidor viu a ID 4 a 96 cm e pediu giro para a esquerda).
+- **Vídeo com YOLO**: com o `visao/pc/detector_pc.py --url http://127.0.0.1:8080/stream --pi IP --saida-mjpeg 8091 --sem-janela` rodando no Mac, o botão **Câmera com YOLO + tags** mostra o vídeo anotado (precisa abrir a página pelo Mac).
 - **Terminal**: qualquer comando de texto do firmware (`ajuda` lista; tabela em `firmware/README.md`).
 
 ## Uso (no Pi)

@@ -83,6 +83,8 @@
   <!-- ======================================================== esquerda: camera e direcao -->
   <div>
     <section>
+      <div class="linha" style="margin-top:0"><button id="bCamCrua">Câmera crua</button><button id="bCamYolo">Câmera com YOLO + tags</button>
+        <span class="fraco" id="tCam"></span></div>
       <div class="camera"><img id="cam" alt="câmera"><div id="semCam" class="sem">Câmera fora do ar.<br>No Pi: <code>bash yolo/robotica/iniciar_servidor.sh 8080</code><br>(o <code>controle/painel.sh</code> já faz isso)</div></div>
     </section>
     <section style="margin-top:12px">
@@ -90,6 +92,10 @@
       <div class="linha">
         <button id="bLigar" class="grande">LIGAR MOTORES</button>
       </div>
+      <div class="linha">
+        <button id="bAuto" class="grande">SEGUIR APRILTAG (autônomo)</button>
+      </div>
+      <div class="linha fraco num" id="tSeguidor">seguidor: —</div>
       <div class="linha">
         <button id="bParar" class="grande perigo">PARAR (espaço)</button>
       </div>
@@ -229,11 +235,16 @@ function salvar() { cmd("salvar"); mudados.clear(); desenharTabela(); }
 
 // ------------------------------------------------------------------ camera
 const cam = $("cam");
+let camYolo = localStorage.getItem("camYolo") === "1";
 function abrirCamera() {
-  const url = (E && E.camera) || `http://${location.hostname}:8080/stream`;
+  const url = camYolo ? `http://${location.hostname}:8091/stream` : ((E && E.camera) || `http://${location.hostname}:8080/stream`);
+  $("tCam").textContent = camYolo ? "YOLO (detector no Mac, :8091)" : "crua (Pi, :8080)";
+  $("bCamYolo").classList.toggle("ligado", camYolo); $("bCamCrua").classList.toggle("ligado", !camYolo);
   cam.src = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now();
 }
 cam.onload = () => { $("semCam").style.display = "none"; };
+$("bCamCrua").onclick = () => { camYolo = false; localStorage.setItem("camYolo", "0"); abrirCamera(); };
+$("bCamYolo").onclick = () => { camYolo = true; localStorage.setItem("camYolo", "1"); abrirCamera(); };
 cam.onerror = () => { $("semCam").style.display = "flex"; setTimeout(abrirCamera, 3000); };
 
 // ------------------------------------------------------------------ direcao
@@ -265,6 +276,11 @@ document.querySelectorAll("#pad button[data-d]").forEach((b) => {
 function parar() { teclas.clear(); segura.f = segura.t = 0; post("/api/parar"); }
 $("bParar").onclick = parar;
 $("bLigar").onclick = () => post("/api/ligar", { on: !(E && E.ligado) });
+$("bAuto").onclick = async () => {
+  const on = !(E && E.auto);
+  if (on && !(E && E.ligado)) await post("/api/ligar", { on: true });   // seguir precisa dos motores ligados
+  post("/api/auto", { on });
+};
 const emCampo = (e) => ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
 document.addEventListener("keydown", (e) => {
   if (emCampo(e)) return;
@@ -494,6 +510,12 @@ function desenharTopo() {
        E.ligado || (st && st.teste_motor) ? "ok" : "");
   $("bLigar").textContent = E.ligado ? "MOTORES LIGADOS — clique para desligar" : "LIGAR MOTORES";
   $("bLigar").classList.toggle("ligado", E.ligado);
+  $("bAuto").textContent = E.auto ? "SEGUINDO APRILTAG — clique para parar de seguir" : "SEGUIR APRILTAG (autônomo)";
+  $("bAuto").classList.toggle("ligado", E.auto);
+  const sg = E.seguidor;
+  if (!sg || sg.idade > 1.0) $("tSeguidor").textContent = "seguidor: não está rodando (no Pi: seguir_tag.py --agente)";
+  else $("tSeguidor").textContent = `seguidor: ${sg.estado}` + (sg.tag ? ` · tag ${sg.tag.id} a ${Number(sg.tag.dist_cm).toFixed(1)} cm, ${Number(sg.tag.angulo_deg).toFixed(1)}°` : " · sem tag") +
+    ` · quer v ${sg.v.toFixed(2)} m/s, w ${sg.w.toFixed(2)} rad/s` + (E.auto ? "" : " (só mostrando: clique SEGUIR)");
   if (t) {
     chip("cBateria", t.bateria_v ? `bateria ${t.bateria_v.toFixed(2)} V` : "bateria —", t.falhas.includes("bateria_baixa") ? "ruim" : t.bateria_v ? "ok" : "");
     chip("cTof", t.tof_cm ? `ToF ${t.tof_cm.toFixed(1)} cm` : "ToF —");
