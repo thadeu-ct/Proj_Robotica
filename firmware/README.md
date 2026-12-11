@@ -65,6 +65,7 @@ Monitor Serial a **460800** com "Nova linha" (ou o terminal da página). `ajuda`
 | `servo N GRAUS` · `servo N off` · `servos on/off` · `repouso` | servo N = 1..4 (canal `sN_canal` do PCA9685); sempre limitado a `sN_min..sN_max` |
 | `garra abrir/fechar` · `braco G1 G2 [G3 G4]` | servo `garra_servo` em `garra_aberta/fechada` · vários de uma vez |
 | `i2c END REG [N]` · `i2c16 END REG [N]` | lê registrador cru (diagnóstico) |
+| `pca` | lê do PCA9685 o pulso que cada canal está mandando (µs e graus) ou "sem pulso": separa problema de software de problema de fio/servo |
 | `marcar N min/max/rep/aberta/fechada` | grava a posição **atual** do servo N como limite/repouso |
 | `motor a/b PWM [SEG]` | teste de motor, PWM -1..1, até 5 s (liga a ponte sozinho; não precisa de MODE) |
 | `calib_enc` · `zerar` · `parar` | acerta o sinal dos encoders · zera encoders e rumo · para tudo |

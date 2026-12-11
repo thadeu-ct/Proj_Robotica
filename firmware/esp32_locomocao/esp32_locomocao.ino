@@ -427,6 +427,33 @@ static void ler_i2c_cru(const char* se, const char* sr, const char* sn, bool reg
   responder("i2c 0x%02lX reg 0x%lX:%s", e, r, txt);
 }
 
+// "pca": le do proprio PCA9685 o pulso que cada canal esta mandando (prova se o problema e software ou fio/servo)
+static void diag_pca() {
+  if (!pca.ok) return responder("pca: PCA9685 ausente (0x%02X). Veja scan", (int)P.pca_end);
+  uint8_t m1 = 0, pre = 0;
+  i2c::ler(pca.end, 0x00, &m1, 1);
+  i2c::ler(pca.end, 0xFE, &pre, 1);
+  responder("pca: MODE1=0x%02X (%s) PRESCALE=%d (~%.1f Hz)", m1, (m1 & 0x10) ? "DORMINDO!" : "ativo", pre,
+            27000000.0f / (4096.0f * (pre + 1)));
+  for (uint8_t c = 0; c < 16; c++) {
+    uint8_t r[4];
+    if (!i2c::ler(pca.end, (uint8_t)(0x06 + 4 * c), r, 4)) { responder("pca: canal %d sem resposta", c); continue; }
+    int servo = 0;
+    for (uint8_t i = 0; i < NUM_SERVOS; i++) if (canal_pca(i) == c) servo = i + 1;
+    bool desl = r[3] & 0x10;
+    uint16_t on = (uint16_t)(r[0] | ((r[1] & 0x0F) << 8)), off = (uint16_t)(r[2] | ((r[3] & 0x0F) << 8));
+    float us = desl ? 0.0f : (float)((off - on) & 0x0FFF) * pca.tick_us;
+    if (!servo && (desl || us == 0.0f)) continue;           // canal sem servo e sem pulso: nao mostra
+    if (desl || us == 0.0f)
+      responder("pca: canal %2d (servo %d): sem pulso (servo solto)", c, servo);
+    else if (servo)
+      responder("pca: canal %2d (servo %d): pulso %.0f us = %.1f graus", c, servo, us,
+                (us - P.s_us0[servo - 1]) * 180.0f / (P.s_us180[servo - 1] - P.s_us0[servo - 1]));
+    else
+      responder("pca: canal %2d (sem servo configurado!): pulso %.0f us", c, us);
+  }
+}
+
 static void ajuda() {
   responder("--- comandos (um por linha) ---");
   responder("info | scan | tel | params [prefixo] | params_info [prefixo] | ajuda");
@@ -434,7 +461,7 @@ static void ajuda() {
   responder("servo N GRAUS | servo N off | servos on|off | repouso | garra abrir|fechar");
   responder("braco G1 G2 [G3 G4]  (servos 1..4) | marcar N min|max|rep|aberta|fechada");
   responder("motor a|b PWM [SEG]  (teste, PWM -1..1, max 5 s) | calib_enc | parar | zerar");
-  responder("i2c END REG [N] | i2c16 END REG [N]  (le registrador cru, diagnostico)");
+  responder("i2c END REG [N] | i2c16 END REG [N]  (le registrador cru) | pca  (pulso de cada canal do PCA9685)");
 }
 
 // Le um numero do texto; devolve false se nao for numero
@@ -456,6 +483,7 @@ static void comando(char* linha) {
   if (!strcmp(c, "ajuda") || !strcmp(c, "help") || !strcmp(c, "?")) return ajuda();
   if (!strcmp(c, "info")) return info();
   if (!strcmp(c, "scan")) return scan();
+  if (!strcmp(c, "pca")) return diag_pca();
   if (!strcmp(c, "i2c") || !strcmp(c, "i2c16")) {
     if (n < 3) return responder("uso: i2c END REG [N]  |  i2c16 END REG [N]");
     return ler_i2c_cru(tok[1], tok[2], n > 3 ? tok[3] : nullptr, c[3] == '1');

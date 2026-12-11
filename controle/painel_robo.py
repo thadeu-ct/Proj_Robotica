@@ -282,6 +282,15 @@ class EspSimulado:
             elif c == "zerar":
                 self.enc, self.rumo = [0.0, 0.0], 0.0
                 self.resp("encoders e rumo zerados")
+            elif c == "pca":
+                self.resp("pca: MODE1=0xA0 (ativo) PRESCALE=131 (~49.8 Hz) (simulado)")
+                for i, sv in enumerate(self.servo):
+                    canal = int(P[f"s{i + 1}_canal"])
+                    if sv["lig"]:
+                        us = P[f"s{i + 1}_us0"] + (P[f"s{i + 1}_us180"] - P[f"s{i + 1}_us0"]) * sv["atual"] / 180
+                        self.resp(f"pca: canal {canal:2d} (servo {i + 1}): pulso {us:.0f} us = {sv['atual']:.1f} graus")
+                    else:
+                        self.resp(f"pca: canal {canal:2d} (servo {i + 1}): sem pulso (servo solto)")
             elif c in ("info", "scan", "tel", "ajuda"):
                 self.resp(f"(simulado) {c}: i2c PCA ok, INA ok, MPU ok, ToF ok | modo {self.modo}")
             else:
