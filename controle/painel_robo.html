@@ -23,7 +23,7 @@
   h2 { font-size:13px; letter-spacing:.04em; text-transform:uppercase; color:var(--fraco); margin:0 0 8px; }
   .camera { position:relative; background:#000; border-radius:8px; overflow:hidden; aspect-ratio:4/3; }
   .camera img { width:100%; height:100%; object-fit:contain; display:block; }
-  .camera .sem { position:absolute; inset:0; display:none; align-items:center; justify-content:center; text-align:center;
+  .camera .sem { position:absolute; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center;
                  padding:20px; color:var(--fraco); }
   button { background:#232a33; color:var(--texto); border:1px solid #36404c; border-radius:7px; padding:7px 10px;
            font:inherit; cursor:pointer; touch-action:manipulation; user-select:none; }
@@ -33,6 +33,8 @@
   button.ligado { background:#1d5c38; border-color:#2fbf71; }
   button.perigo { background:#5c1d20; border-color:#e5484d; }
   button.primario { background:#1c3f63; border-color:#3e8ed0; }
+  button.auto { background:#3a2a0c; border-color:#f5a524; color:#ffd58a; }
+  button.auto.ligado { background:#1d5c38; border-color:#2fbf71; color:#fff; }
   button:disabled { opacity:.45; cursor:default; }
   .linha { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:6px 0; }
   .pad { display:grid; grid-template-columns:repeat(3, 88px); grid-template-rows:repeat(3, 76px); gap:8px; }
@@ -85,7 +87,7 @@
     <section>
       <div class="linha" style="margin-top:0"><button id="bCamCrua">Câmera crua</button><button id="bCamYolo">Câmera com YOLO + tags</button>
         <span class="fraco" id="tCam"></span></div>
-      <div class="camera"><img id="cam" alt="câmera"><div id="semCam" class="sem">Câmera fora do ar.<br>No Pi: <code>bash yolo/robotica/iniciar_servidor.sh 8080</code><br>(o <code>controle/painel.sh</code> já faz isso)</div></div>
+      <div class="camera"><img id="cam" alt="câmera"><div id="semCam" class="sem"><div>Câmera fora do ar (robô desligado, simulador ou outra rede).</div><div class="fraco">O <code>python robo.py painel</code> liga a câmera no Pi.</div></div></div>
     </section>
     <section style="margin-top:12px">
       <h2>Dirigir</h2>
@@ -93,7 +95,7 @@
         <button id="bLigar" class="grande">LIGAR MOTORES</button>
       </div>
       <div class="linha">
-        <button id="bAuto" class="grande">SEGUIR APRILTAG (autônomo)</button>
+        <button id="bAuto" class="grande auto">🎯 SEGUIR APRILTAG (autônomo)</button>
       </div>
       <div class="linha fraco num" id="tSeguidor">seguidor: —</div>
       <div class="linha">
@@ -510,7 +512,7 @@ function desenharTopo() {
        E.ligado || (st && st.teste_motor) ? "ok" : "");
   $("bLigar").textContent = E.ligado ? "MOTORES LIGADOS — clique para desligar" : "LIGAR MOTORES";
   $("bLigar").classList.toggle("ligado", E.ligado);
-  $("bAuto").textContent = E.auto ? "SEGUINDO APRILTAG — clique para parar de seguir" : "SEGUIR APRILTAG (autônomo)";
+  $("bAuto").textContent = E.auto ? "🎯 SEGUINDO APRILTAG — clique para parar de seguir" : "🎯 SEGUIR APRILTAG (autônomo)";
   $("bAuto").classList.toggle("ligado", E.auto);
   const sg = E.seguidor;
   if (!sg || sg.idade > 1.0) $("tSeguidor").textContent = "seguidor: não está rodando (no Pi: seguir_tag.py --agente)";
