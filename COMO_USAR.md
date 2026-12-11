@@ -58,6 +58,8 @@ O navegador abre a página do robô (`http://IP_DO_PI:8090`, ou `http://localhos
   - Fechou a página ou caiu a rede: os motores desligam sozinhos em 1,5 s.
 - **DESLIGAR** (botão vermelho redondo, canto inferior direito): **segure 3 segundos**. Ele para tudo e desliga o Raspberry Pi; quando o LED verde do Pi parar de piscar (~20 s), pode tirar a bateria. Soltou antes dos 3 s, nada acontece. Precisa do `python robo.py instalar` feito com o robô na rede (é ele que dá essa permissão ao Pi).
 - **SEGUIR APRILTAG:** o robô vira para a tag e anda até parar a ~20 cm dela. Clique de novo (ou espaço) para parar de seguir.
+  - **Sem tag à vista, ele procura:** gira de 30 em 30° parando para olhar, dá a volta inteira, anda 40 cm e repete. Desiste depois de 3 tentativas. A linha "seguidor:" mostra a fase (OLHANDO, GIRANDO, AVANCANDO, DESISTIU).
+  - **Andar reto:** o ESP32 usa o giroscópio para não puxar para um lado. Uma vez por robô (ou depois de mexer no MPU-6050), com o robô **no chão**, clique em **Calibrar giroscópio** (aba Rodas) e depois em **Salvar no ESP32**. Antes, o sentido dos motores precisa estar certo (mesma aba).
   - Segurar uma tecla de direção passa por cima do seguidor.
   - A linha "seguidor:" mostra a tag que ele vê (ID, distância, ângulo).
 - **Câmera com YOLO + tags:** mostra o vídeo com as caixas do YOLO, que roda no seu computador.
@@ -107,6 +109,6 @@ Depois da prova, para voltar o robô ao lab: com o computador na ARENA-5G, rode 
 ## 6. Onde está cada coisa (para quem for mexer)
 
 - Mapa técnico do projeto: [`AGENTS.md`](AGENTS.md).
-- Firmware do ESP32: [`firmware/README.md`](firmware/README.md). Os comandos de texto do ESP32 (`ajuda` no terminal do painel) e os 59 parâmetros calibráveis estão lá.
+- Firmware do ESP32: [`firmware/README.md`](firmware/README.md). Os comandos de texto do ESP32 (`ajuda` no terminal do painel) e os 64 parâmetros calibráveis estão lá.
 - Painel: `controle/painel_robo.py` + `.html`. Ground station: [`docs/ground_station.md`](docs/ground_station.md).
 - O que roda no Pi fica em `~/yolo/robotica` (cópias; o `robo.py` envia a versão do git a cada `painel`/`competicao`). Usuário `puc`.

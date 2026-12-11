@@ -67,7 +67,7 @@ Dois modos, e **só um por vez**, porque os dois querem a serial do ESP32:
 - **Lab / teste:** `python robo.py painel`. O `painel_robo.py` é dono da serial. Página com câmera, direção (motores ligados enquanto a página estiver aberta), braço, SEGUIR APRILTAG, todos os dados e o botão DESLIGAR (segurar 3 s: para tudo e desliga o Pi).
 - **Prova:** `python robo.py competicao`. O `robo_agente.py` (MQTT) é dono da serial. O vídeo vai por WHIP para o servidor, e o operador usa `localhost:8001` (WASD, M/N manual/autônomo, O/F garra).
 
-**Seguidor de AprilTag** (`controle/seguir_tag.py --agente`): lê `:8080/tags` e manda `(v, w, estado, tag)` por UDP 127.0.0.1:8095. Quem escuta é o painel (botão SEGUIR) ou o agente MQTT (modo AUTONOMO). Ele gira até alinhar e anda até `parar_a_cm` (20 cm). Os parâmetros ficam em `controle/config_seguir.json`; `--tag -1` = qualquer tag.
+**Seguidor de AprilTag** (`controle/seguir_tag.py --agente`): lê `:8080/tags` e manda `(v, w, estado, tag)` por UDP 127.0.0.1:8095. Quem escuta é o painel (botão SEGUIR) ou o agente MQTT (modo AUTONOMO), e responde no mesmo socket com o rumo do giroscópio e se o seguidor está no comando. Com a tag, ele gira até alinhar e anda até `parar_a_cm` (20 cm). **Sem tag, ele busca:** gira de 30 em 30° (pelo giroscópio), parando para a câmera olhar; depois da volta inteira, anda 40 cm reto e recomeça; desiste depois de 3 ciclos. A busca não usa o ToF. Os parâmetros ficam em `controle/config_seguir.json` (`busca_*`); `--tag -1` = qualquer tag. Detalhes: `controle/README.md`.
 
 ---
 
@@ -77,7 +77,7 @@ Dois modos, e **só um por vez**, porque os dois querem a serial do ESP32:
 |---|---|---|---|
 | Pi | 8080 | `camera_server.py` | `/stream` (MJPEG), `/frame.jpg`, `/status`, `/tags` (`?depois=N` long-poll), `/tags/ligar?on=0\|1`, `/calibrar?ref=CM`, `/zerar` |
 | Pi | 8090 | `controle/painel_robo.py` | página + `/api/estado`, `/api/vel`, `/api/auto`, `/api/parar`, `/api/desligar`, `/api/cmd` (texto ao ESP32), `/api/params` |
-| Pi | UDP 8095 | painel ou `robo_agente.py` | (v, w, estado) do `seguir_tag.py --agente` |
+| Pi | UDP 8095 | painel ou `robo_agente.py` | (v, w, estado) do `seguir_tag.py --agente`; a resposta (rumo, v medida, ativo) volta pelo mesmo socket |
 | PC | UDP 5000 | `ground_station/gs_video.py` | H.264 do Pi; relay WHIP para o servidor + cópias 5001/5002 |
 | PC | 8000 | `dashboard/servidor.py` | tela da equipe (vídeo, câmera da arena por WHEP, tempo, pontos) |
 | PC | 8001 | `ground_station/gs_mqtt.py` | controle do operador (`controle.html`) + heartbeat + detecções |
@@ -101,15 +101,16 @@ Dois modos, e **só um por vez**, porque os dois querem a serial do ESP32:
   - rodas em **malha aberta por padrão** (funciona sem encoder) ou PI por roda a 100 Hz;
   - 4 servos com limites e velocidade;
   - INA219, MPU-6050 e ToF, todos opcionais e redetectados a cada 2 s;
+  - **manter o rumo** pelo giroscópio (`rumo_malha = 1`, padrão): com `w = 0` o robô anda reto mesmo com um motor mais fraco (PI no erro de rumo); em curva, o giro acompanha o `w` pedido. Se o erro ficar travado no limite (sinal do MPU invertido, roda presa), a correção desliga sozinha até o robô parar e avisa no terminal;
   - watchdog;
   - comandos de texto.
-- **Fixo** (pinos, endereços): `config.h`. **Calibrável** (59 parâmetros, com faixa e explicação): `parametros.h`. Muda com o robô ligado (`p nome valor`, ou pela página) e `salvar` grava na NVS do ESP32.
+- **Fixo** (pinos, endereços): `config.h`. **Calibrável** (64 parâmetros, com faixa e explicação): `parametros.h`. Muda com o robô ligado (`p nome valor`, ou pela página) e `salvar` grava na NVS do ESP32.
 - **Calibração em uso** (10/12, salva no ESP32 e igual ao padrão do `parametros.h`): `motor_esq=1` (B é a esquerda), `inv_a=0`, `inv_b=1`, `inv_enc_a=1`, `inv_enc_b=1`, `troca_enc=0`, `malha=0`, `duty_max=0.8`, servos 45–135° com repouso em 90°, `garra_servo=3`. **Inverter um motor também inverte o encoder dele** (de propósito, para manter a realimentação negativa).
 - **Comandos de texto** (terminal do painel ou Monitor Serial a 460800):
   - estado: `info`, `scan`, `tel`;
   - parâmetros: `params`, `p NOME VALOR`, `salvar`, `padrao`;
   - servos: `servo N GRAUS|off`, `servos on|off`, `repouso`, `garra abrir|fechar`, `braco G1..G4`, `marcar N min|max|rep|aberta|fechada`;
-  - rodas: `motor a|b PWM SEG` (teste, até 5 s), `calib_enc`, `zerar`, `parar`;
+  - rodas: `motor a|b PWM SEG` (teste, até 5 s), `calib_enc`, `calib_imu` (robô **no chão**: gira para a esquerda e acerta o `imu_inv`), `zerar`, `parar`;
   - diagnóstico: `i2c END REG N`, `i2c16 ...`, `pca` (lê do PCA9685 o pulso real de cada canal).
 - **Gravar**: o firmware pronto está em `firmware/bin/` (`parte1.bin` em 0x0, `parte2.bin` em 0xE000). A NVS (0x9000–0xDFFF) é pulada, então **gravar não apaga a calibração**. Comando: `python robo.py gravar-esp`, pelo Pi, sem instalar nada no PC. Recompilar: `firmware/bin/LEIA.md` (arduino-cli + core esp32 3.3.12).
 - Detalhes: `firmware/README.md`.
@@ -174,6 +175,8 @@ Pastas antigas, só de referência: `arduino/` (PID e cinemática de aula), `ser
 - homem-morto do agente (367 ms).
 
 **Testado só no computador ou simulador:**
+- **manter o rumo pelo giroscópio** (firmware de 11/12, ainda não gravado nem compilado; antes de usar, rodar `calib_imu` com o robô no chão e `salvar`);
+- **busca de tag** (giros de 30°, avanço, desistência) com o painel simulado e com o agente sem broker;
 - `robo.py painel`/`competicao` de ponta a ponta;
 - o botão DESLIGAR (poweroff) no Pi real;
 - SEGUIR APRILTAG movendo o robô;

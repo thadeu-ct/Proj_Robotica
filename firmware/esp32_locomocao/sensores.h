@@ -138,10 +138,13 @@ struct MPU6050 : DispositivoI2C {
     if (n > 50) bias_dps = soma / n;
     rumo_graus = 0.0f;
   }
-  void passo(float dt, bool inverte) {
+  // parado = motores sem comando e rodas sem girar: o bias acompanha devagar a deriva do giroscopio
+  // (temperatura), com constante de tempo de ~10 s. So leituras pequenas contam (robo carregado na mao nao).
+  void passo(float dt, bool inverte, bool parado) {
     if (!ok) return;
     float d;
     if (!ler_dps(&d)) return;
+    if (parado && fabsf(d - bias_dps) < 1.0f) bias_dps += (d - bias_dps) * dt / 10.0f;
     gz_dps = d - bias_dps;
     if (fabsf(gz_dps) < 0.3f) gz_dps = 0.0f;           // zona morta: tira a deriva com o robo parado
     rumo_graus += (inverte ? -gz_dps : gz_dps) * dt;

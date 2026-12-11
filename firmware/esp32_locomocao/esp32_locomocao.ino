@@ -35,7 +35,7 @@
 #define PORTA Serial
 #endif
 
-#define VERSAO "robo-2026-12-08"
+#define VERSAO "robo-2026-12-11"
 
 static Parametros P;
 static Preferences nvs;
@@ -268,10 +268,20 @@ struct Teste {
   float soma_ma = 0;
   int n_ma = 0;
   bool calib = false;                                   // parte do calib_enc (motor A e depois B)
+  bool calib_imu = false;                               // calib_imu: gira o robo para a esquerda e confere o rumo
+  float rumo0 = 0;
 };
 static Teste teste;
 
+static ctrl::ManterRumo rumo;                             // manter o rumo pelo giroscopio (rumo_malha)
+static bool avisou_rumo = false;
+
 static void aplicar_parametros() {                       // depois de mudar parametro: refaz PI e medidores
+  rumo.kp = P.rumo_kp;
+  rumo.ki = P.rumo_ki;
+  rumo.corr_max = P.rumo_corr;
+  rumo.erro_max = P.rumo_erro * (float)M_PI / 180.0f;
+  rumo.zerar();
   for (uint8_t m = 0; m < 2; m++) {
     pi[m] = ctrl::PIRoda{P.kp, P.ki, P.k_planta, P.tau, P.acel, P.wmax, P.zona_morta, P.ff, 5, 0.5f};
     vel[m] = ctrl::MedidorVelocidade{P.cpr, 0.5f, 5};
@@ -283,6 +293,7 @@ static void entrar_espera() {
   modo = proto::MODO_ESPERA;
   v_cmd = w_cmd = 0.0f;
   for (uint8_t m = 0; m < 2; m++) { pi[m].zerar(); ref_rampa[m] = 0.0f; }
+  rumo.zerar();
   if (!teste.ativo) {
     soltar_motores();
     digitalWrite(PINO_NSLEEP, LOW);
@@ -309,6 +320,7 @@ static void iniciar_teste(uint8_t m, float pwm, float seg, bool calib) {
   teste.c0[1] = ler_contagem(1);
   teste.cru0 = contagem_crua(m);
   teste.calib = calib;
+  teste.rumo0 = mpu.rumo_graus;
   v_cmd = w_cmd = 0.0f;
   digitalWrite(PINO_NSLEEP, HIGH);
   acionar(m, pwm);
@@ -321,9 +333,10 @@ static void fim_teste() {
   int32_t dm = teste.m == 0 ? da : db;
   int32_t cru = contagem_crua(teste.m) - teste.cru0;
   float ma = teste.n_ma ? teste.soma_ma / teste.n_ma : 0.0f;
-  bool calib = teste.calib;
+  bool calib = teste.calib, calib_imu = teste.calib_imu;
   uint8_t m = teste.m;
   teste.ativo = false;
+  teste.calib_imu = false;
   soltar_motores();
   if (modo == proto::MODO_ESPERA) digitalWrite(PINO_NSLEEP, LOW);
   responder("teste motor %s (%s) pwm %+.2f %.1f s: enc A %+ld, enc B %+ld (%.2f voltas), corrente media %.0f mA",
@@ -331,6 +344,20 @@ static void fim_teste() {
             dm / P.cpr, ma);
   if (labs(dm) < 20)
     responder("  -> encoder %s quase parado: roda nao girou ou encoder sem sinal (fios 34/35 ou 36/39, VCC 32)", nome);
+  if (calib_imu) {
+    float giro = mpu.rumo_graus - teste.rumo0;
+    while (giro > 180.0f) giro -= 360.0f;
+    while (giro < -180.0f) giro += 360.0f;
+    if (!mpu.ok) return responder("calib_imu: MPU-6050 ausente (veja scan)");
+    if (fabsf(giro) < 5.0f)
+      return responder("calib_imu: rumo mudou so %.1f graus: o robo girou? (precisa estar no CHAO)", giro);
+    if (giro < 0.0f) {                                  // virou para a esquerda e o rumo caiu: sinal invertido
+      P.imu_inv = 1.0f - P.imu_inv;
+      mpu.rumo_graus = -mpu.rumo_graus;
+    }
+    return responder("calib_imu: girou %.0f graus para a esquerda; imu_inv=%d (use \"salvar\" para gravar)",
+                     fabsf(giro), (int)P.imu_inv);
+  }
   if (!calib) return;
   if (labs(cru) < 20) {
     responder("calib_enc: encoder %s sem sinal; sentido dele nao mudou", nome);
@@ -460,7 +487,7 @@ static void ajuda() {
   responder("p NOME [VALOR]  le/muda parametro (vale na hora) | salvar | padrao");
   responder("servo N GRAUS | servo N off | servos on|off | repouso | garra abrir|fechar");
   responder("braco G1 G2 [G3 G4]  (servos 1..4) | marcar N min|max|rep|aberta|fechada");
-  responder("motor a|b PWM [SEG]  (teste, PWM -1..1, max 5 s) | calib_enc | parar | zerar");
+  responder("motor a|b PWM [SEG]  (teste, PWM -1..1, max 5 s) | calib_enc | calib_imu | parar | zerar");
   responder("i2c END REG [N] | i2c16 END REG [N]  (le registrador cru) | pca  (pulso de cada canal do PCA9685)");
 }
 
@@ -580,6 +607,13 @@ static void comando(char* linha) {
     iniciar_teste(0, 0.4f, 1.0f, true);
     return;
   }
+  if (!strcmp(c, "calib_imu")) {
+    responder("calib_imu: robo no CHAO, gira para a esquerda (roda direita +0.5 por 1 s) e acerta o sinal do rumo."
+              " Antes: sentido dos motores certo (motor a/b + = roda para FRENTE)");
+    iniciar_teste(m_dir(), 0.5f, 1.0f, false);
+    teste.calib_imu = true;
+    return;
+  }
   if (!strcmp(c, "parar")) {
     parar_teste(nullptr);
     entrar_espera();
@@ -592,6 +626,7 @@ static void comando(char* linha) {
     interrupts();
     if (modo == proto::MODO_ESPERA && !teste.ativo) mpu.calibrar();
     mpu.rumo_graus = 0.0f;
+    rumo.zerar();
     return responder("encoders e rumo zerados");
   }
   responder("comando desconhecido: '%s' (digite ajuda)", c);
@@ -742,7 +777,9 @@ void loop() {
     t_ctrl = agora;
     float w_med[2];
     for (uint8_t m = 0; m < 2; m++) w_med[m] = vel[m].passo(ler_contagem(m), dt);
-    mpu.passo(dt, P.imu_inv > 0.5f);
+    bool parado = !teste.ativo && (modo == proto::MODO_ESPERA || (v_cmd == 0.0f && w_cmd == 0.0f)) &&
+                  fabsf(w_med[0]) < 0.2f && fabsf(w_med[1]) < 0.2f;
+    mpu.passo(dt, P.imu_inv > 0.5f, parado);
     tof.passo();
 
     if (teste.ativo) {
@@ -750,8 +787,19 @@ void loop() {
       acionar(1 - teste.m, 0.0f);
       if (agora - teste.t0 >= teste.dur_ms) fim_teste();
     } else if (modo != proto::MODO_ESPERA) {
+      // manter o rumo: o giroscopio corrige o w (anda reto com w = 0, gira o angulo pedido)
+      float w_ef = w_cmd;
+      if (P.rumo_malha > 0.5f && mpu.ok) {
+        w_ef = rumo.passo(v_cmd, w_cmd, mpu.rumo_graus * (float)M_PI / 180.0f, dt);
+        if (rumo.desistiu && !avisou_rumo)
+          responder("rumo: erro preso em %.0f graus por 1,5 s; correcao desligada ate parar. imu_inv certo? "
+                    "(calib_imu) roda travada ou sem forca?", P.rumo_erro);
+        avisou_rumo = rumo.desistiu;
+      } else {
+        rumo.zerar();
+      }
       float ref[2];                                     // por MOTOR (0 = A, 1 = B)
-      ctrl::cinematica_inversa(v_cmd, w_cmd, P.raio, P.bitola, &ref[m_esq()], &ref[m_dir()]);
+      ctrl::cinematica_inversa(v_cmd, w_ef, P.raio, P.bitola, &ref[m_esq()], &ref[m_dir()]);
       for (uint8_t m = 0; m < 2; m++) {
         if (P.malha > 0.5f) {
           acionar(m, pi[m].passo(ref[m], w_med[m], dt));

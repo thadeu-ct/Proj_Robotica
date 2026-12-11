@@ -201,6 +201,9 @@ class Agente:
         self.t_gs = 0.0                    # ultimo sinal de vida da GS (cmd/heartbeat ou qualquer cmd)
         self.auto = (0.0, 0.0, 0.0)        # v, w (m/s, rad/s), hora
         self.bateria = None                # (dict, hora)
+        self.tel = ((None, None), 0.0)     # (rumo_graus, v_m_s), hora: devolvido ao seguir_tag
+        self.mpu = None                    # MPU-6050 presente? (STATUS do ESP32)
+        self.sk_udp, self.end_seguidor, self.t_seguidor = None, None, 0.0
         self.falhas = set()
         self.motivo_parado = None
         self.esp_modo = None               # ultimo MODE mandado ao ESP32
@@ -388,10 +391,16 @@ class Agente:
             for tipo, _seq, carga in self.dec.alimentar(self.ler()):
                 if tipo == proto.TELEMETRIA:
                     self.telemetria_esp32(carga)
+                elif tipo == proto.STATUS:
+                    try:
+                        self.mpu = proto.decodificar_status(carga)["i2c"]["mpu6050"]
+                    except ValueError:
+                        pass
                 elif tipo == proto.RESPOSTA:
                     linha = self.junta.alimentar(carga)
                     if linha:
                         log("ESP32: %s" % linha)
+            self.retorno_seguidor(agora, modo_esp)
             prox += periodo
             time.sleep(max(0.0, prox - time.monotonic()))
         self.enviar(proto.montar_cmd_vel(0, 0, self.prox_seq()), "CMD_VEL v=0.00 m/s w=0.00 rad/s")
@@ -409,6 +418,7 @@ class Agente:
         except ValueError as e:
             log("telemetria do ESP32 invalida: %s" % e)
             return
+        self.tel = ((t["rumo_graus"], (t["v_esq_m_s"] + t["v_dir_m_s"]) / 2), time.monotonic())
         if t["bateria_v"] <= 0:            # 0 mV = sem leitura (INA219 ainda nao integrado): nao publica
             bat = None
         else:
@@ -423,21 +433,37 @@ class Agente:
         if novas:
             log("ESP32 reportou falha: %s" % ", ".join(sorted(novas)))
 
+    def retorno_seguidor(self, agora, modo_esp):
+        """Devolve ao seguir_tag.py (no endereco de onde ele manda) o rumo do giroscopio, a velocidade medida e
+        se ele esta no comando (modo AUTONOMO e ESP32 andando). A busca de tag gira pelo rumo."""
+        if not self.sk_udp or not self.end_seguidor or agora - self.t_seguidor > 2.0:
+            return
+        (rumo, v), t_tel = self.tel
+        fresca = agora - t_tel < 0.5
+        msg = {"ativo": self.modo == "AUTONOMO" and modo_esp == proto.MODO_AUTONOMO, "ts": round(time.time(), 3),
+               "rumo_graus": rumo if fresca else None, "v_m_s": round(v, 4) if fresca else None, "mpu": self.mpu}
+        try:
+            self.sk_udp.sendto(json.dumps(msg).encode(), self.end_seguidor)
+        except OSError:
+            pass
+
     # ---- controle autonomo e bateria por UDP
     def laco_udp(self, parar):
         sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sk.bind(("127.0.0.1", args.udp))
         sk.settimeout(0.5)
+        self.sk_udp = sk
         log("controle autonomo: UDP 127.0.0.1:%d" % args.udp)
         while not parar.is_set():
             try:
-                dados, _ = sk.recvfrom(2048)
+                dados, end = sk.recvfrom(2048)
                 d = json.loads(dados.decode())
             except socket.timeout:
                 continue
             except ValueError:
                 continue
             with self.lock:
+                self.end_seguidor, self.t_seguidor = end, time.monotonic()
                 est = str(d.get("estado", "")).upper()
                 if est == "PARADO":                  # o seguir_tag encerrou: para ja, sem esperar o homem-morto
                     self.auto = (0.0, 0.0, 0.0)

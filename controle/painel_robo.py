@@ -276,6 +276,9 @@ class EspSimulado:
                 self.teste = {"m": m, "pwm": max(-P["duty_max"], min(P["duty_max"], pwm)), "fim": time.time() + seg,
                               "seg": seg, "c0": list(self.enc), "calib": c == "calib_enc"}
                 self.resp(f"motor {'AB'[m]} pwm {pwm:+.2f} por {seg:.1f} s (limitado a duty_max {P['duty_max']:.2f})")
+            elif c == "calib_imu":
+                self.resp(f"calib_imu: girou 31 graus para a esquerda; imu_inv={P['imu_inv']:g} (simulado)")
+                self.resp(f"imu_inv={P['imu_inv']:g}")
             elif c == "parar":
                 self.teste, self.modo, self.v, self.w = None, 0, 0.0, 0.0
                 self.resp("parado (ESPERA)")
@@ -329,8 +332,9 @@ class EspSimulado:
                 pwm = [max(-P["duty_max"], min(P["duty_max"], u)) for u in pwm]
             for m in range(2):
                 self.enc[m] += pwm[m] * P["k_planta"] * dt / (2 * math.pi) * P["cpr"]
-            self.rumo = (self.rumo + math.degrees((pwm[1 - int(P["motor_esq"])] - pwm[int(P["motor_esq"])]) * 3) * dt
-                         + 180) % 360 - 180
+            esq = int(P["motor_esq"])         # rumo como o giroscopio veria: (v_dir - v_esq) / bitola
+            giro = (pwm[1 - esq] - pwm[esq]) * P["k_planta"] * P["raio"] / P["bitola"]
+            self.rumo = (self.rumo + math.degrees(giro) * dt + 180) % 360 - 180
             for i, s in enumerate(self.servo):
                 if s["lig"]:
                     vel = P[f"s{i + 1}_vel"] or 1000
@@ -375,6 +379,7 @@ class Robo:
         self.auto = False                    # SEGUIR APRILTAG ligado na pagina
         self.desligado = False               # botao DESLIGAR: motores parados ate reiniciar o painel
         self.seguidor, self.t_seguidor = None, 0.0   # ultimo datagrama do seguir_tag.py
+        self.sk_udp, self.end_seguidor = None, None  # para devolver ao seguidor o rumo e se ele esta no comando
 
     def anotar(self, texto, origem="esp"):
         with self.lock:
@@ -443,11 +448,13 @@ class Robo:
             self.anotar(f"UDP {args.udp} ocupado ({e}): seguir_tag nao vai chegar (agente MQTT rodando?)", "painel")
             return
         log(f"seguidor: escutando UDP 127.0.0.1:{args.udp}")
+        self.sk_udp = sk
         while True:
             try:
-                d = json.loads(sk.recv(2048))
+                dados, self.end_seguidor = sk.recvfrom(2048)
+                d = json.loads(dados)
                 self.seguidor = {"v": float(d.get("v", 0)), "w": float(d.get("w", 0)),
-                                 "estado": str(d.get("estado", "")), "tag": d.get("tag")}
+                                 "estado": str(d.get("estado", "")), "busca": d.get("busca"), "tag": d.get("tag")}
                 self.t_seguidor = time.time()
             except (ValueError, TypeError, AttributeError):
                 continue
@@ -500,6 +507,23 @@ class Robo:
                 self.io.escrever(proto.montar_modo(modo, self.prox_seq()))
                 self._modo_enviado, t_modo = modo, agora
             self.io.escrever(proto.montar_cmd_vel(v, w, self.prox_seq()))
+            self.retorno_seguidor(agora, modo)
+
+    def retorno_seguidor(self, agora, modo):
+        """Devolve ao seguir_tag.py (no endereco de onde ele manda) o rumo do giroscopio, a velocidade medida e
+        se ele esta no comando agora. A busca de tag gira pelo rumo e so anda quando "ativo"."""
+        if not self.sk_udp or not self.end_seguidor or agora - self.t_seguidor > 2.0:
+            return
+        tel = self.tel if agora - self.t_tel < 0.5 else None
+        st = self.status if agora - self.t_status < 2.0 else None
+        msg = {"ativo": modo == proto.MODO_AUTONOMO, "ts": round(agora, 3),
+               "rumo_graus": tel["rumo_graus"] if tel else None,
+               "v_m_s": round((tel["v_esq_m_s"] + tel["v_dir_m_s"]) / 2, 4) if tel else None,
+               "mpu": st["i2c"]["mpu6050"] if st else None}
+        try:
+            self.sk_udp.sendto(json.dumps(msg).encode(), self.end_seguidor)
+        except OSError:
+            pass
 
     def estado(self, desde):
         agora = time.time()

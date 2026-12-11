@@ -50,7 +50,22 @@ O `camera_server.py` precisa estar rodando (`visao/pc/iniciar.sh` ou `ground_sta
 | ALINHANDO | \|ângulo\| > 15° | gira no lugar (`v = 0`) |
 | CHEGOU | dist a ±`tolerancia_cm` do alvo e \|ângulo\| ≤ `tolerancia_graus` | para; só sai se o erro passar do dobro da tolerância (histerese) |
 | PERDIDA | tag sumiu há mais de 0,5 s | para |
-| PROCURANDO | tag sumiu há mais de 2 s | gira a `procurar_w_rad_s` (padrão 0 = continua parado) |
+| PROCURANDO | tag sumiu há mais de 2 s (ou nunca apareceu) | **busca** (abaixo) |
+
+### Busca: o que fazer quando não acha tag nenhuma
+
+Só roda enquanto o seguidor está **no comando**: botão SEGUIR APRILTAG no painel, ou modo AUTÔNOMO no agente MQTT. Fora disso, ela recomeça do zero na próxima vez. Parâmetros `busca_*` no `config_seguir.json`.
+
+1. **OLHANDO:** parado por `busca_olhar_s` (0,8 s). Com o robô girando, a AprilTag sai borrada e não é detectada.
+2. **GIRANDO:** gira no lugar `busca_passo_graus` (30°) a `busca_w_rad_s` e volta a OLHANDO. O primeiro giro vai para o lado em que a tag foi vista por último.
+3. Deu a **volta inteira** (360°) sem achar → **AVANCANDO:** anda `busca_avancar_cm` (40 cm) reto a `busca_v_m_s` e recomeça a volta.
+4. Depois de `busca_ciclos_max` (3) voltas e avanços sem achar → **DESISTIU**: para e fica parado (0 = nunca desiste). Não há sensor de obstáculo na busca: o ToF não é usado por enquanto.
+
+- O ângulo girado vem do **giroscópio** do ESP32 (MPU-6050). O dono da serial devolve o rumo ao seguidor (veja "Saídas"). Sem giroscópio, o ângulo é estimado pelo tempo (`w × t`), e a linha do log mostra `(tempo)` em vez de `(giroscopio)`.
+- O robô ainda gira um pouco depois que o comando zera. A busca mede esse giro extra em cada parada e passa a parar antes (`busca_folga_graus` é só o valor inicial).
+- A busca usa uma rampa própria, mais curta (`busca_rampa_w_rad_s2`). Com a rampa do seguidor, cada passo de 30° viraria ~60°.
+- Na hora em que uma tag aparece, a busca acaba e o seguidor passa a ALINHANDO/APROXIMANDO.
+- **Andar reto** (no AVANCANDO e em qualquer comando com `w = 0`) é feito pelo **ESP32**, com o giroscópio (`rumo_malha`, no `firmware/README.md`).
 
 - Convenção: `v > 0` = frente; `w > 0` = gira para a **esquerda**. No `/tags`, ângulo > 0 = tag à **direita**, por isso `w` sai negativo.
 - Tudo passa por uma rampa (`rampa_v_m_s2`, `rampa_w_rad_s2`) para não dar tranco.
@@ -60,7 +75,7 @@ O `camera_server.py` precisa estar rodando (`visao/pc/iniciar.sh` ou `ground_sta
 ## Saídas: quem fala com o ESP32
 
 Só **um** processo pode abrir a serial do ESP32:
-- **Com o agente MQTT** (competição): `seguir_tag.py --agente` manda, a 20 Hz, um datagrama UDP para `127.0.0.1:8095`: `{"v": m/s, "w": rad/s, "estado": "APROXIMANDO", "seq": n, "ts": epoch, "tag": {"id", "dist_cm", "angulo_deg"} ou null}`. O agente (`mqtt/robo_agente.py`, feito pela ground station) é o dono da serial. Ele só repassa ao ESP32 em modo AUTÔNOMO e aplica o homem-morto do contrato: para se o `seguir_tag` ficar mais de 0,5 s calado **ou se o broker cair**. Ao sair, o `seguir_tag` manda 3 vezes o estado `PARADO`.
+- **Com o agente MQTT** (competição) **ou o painel** (lab): `seguir_tag.py --agente` manda, a 20 Hz, um datagrama UDP para `127.0.0.1:8095`: `{"v": m/s, "w": rad/s, "estado": "APROXIMANDO", "busca": "GIRANDO" ou null, "seq": n, "ts": epoch, "tag": {"id", "dist_cm", "angulo_deg"} ou null}`. Quem recebe responde no mesmo socket, a 20 Hz: `{"ativo": o seguidor está no comando, "rumo_graus": giroscópio do ESP32 ou null, "v_m_s": velocidade medida ou null, "mpu": MPU-6050 presente}`. É isso que a busca usa. O agente (`mqtt/robo_agente.py`, feito pela ground station) é o dono da serial. Ele só repassa ao ESP32 em modo AUTÔNOMO e aplica o homem-morto do contrato: para se o `seguir_tag` ficar mais de 0,5 s calado **ou se o broker cair**. Ao sair, o `seguir_tag` manda 3 vezes o estado `PARADO`.
 - **Sem o agente** (bancada): `--motores` abre a serial (`serial`/`baud` do `config_seguir.json`) e manda `CMD_VEL` a 20 Hz e `MODE` AUTÔNOMO a cada 1 s (se o ESP32 reiniciar ou o watchdog dele disparar, ele volta a andar sozinho). Firmware do outro lado: `firmware/esp32_locomocao/`.
 
 ## Protocolo (resumo de `protocolo_esp32.py`)

@@ -174,6 +174,12 @@
           <li>Roda só chia com PWM baixo? Aumente <b>zona_morta</b>:
             <input type="number" step="0.02" min="0" max="0.8" data-param="zona_morta">
             · limite de PWM <input type="number" step="0.05" min="0.05" max="1" data-param="duty_max"></li>
+          <li>Andar reto com o giroscópio (MPU-6050): com o robô <b>no CHÃO</b>,
+            <button id="bCalibImu">Calibrar giroscópio</button> (ele gira um pouco para a esquerda e acerta o sinal).
+            <div class="linha">usar giroscópio (1 = sim) <input type="number" step="1" min="0" max="1" data-param="rumo_malha">
+              força da correção <input type="number" step="0.5" min="0" max="20" data-param="rumo_kp">
+              integral <input type="number" step="0.5" min="0" max="20" data-param="rumo_ki"></div>
+            Zigue-zagueia andando reto? Diminua a força. Ainda puxa para um lado? Aumente o integral.</li>
           <li>Encoders OK nos dois? Troque para o PI:
             <label><input type="radio" name="malha" value="0"> malha aberta (sem encoder)</label>
             <label><input type="radio" name="malha" value="1"> PI (com encoder)</label></li>
@@ -438,6 +444,7 @@ $("kInvA").onchange = () => setParam("inv_a", $("kInvA").checked ? 1 : 0);
 $("kInvB").onchange = () => setParam("inv_b", $("kInvB").checked ? 1 : 0);
 $("kTrocaEnc").onchange = () => setParam("troca_enc", $("kTrocaEnc").checked ? 1 : 0);
 $("bCalibEnc").onclick = () => { mudados.add("inv_enc_a"); mudados.add("inv_enc_b"); cmd("calib_enc"); };
+$("bCalibImu").onclick = () => { mudados.add("imu_inv"); cmd("calib_imu"); };
 $("bZerar").onclick = () => cmd("zerar");
 const encMotor = () => {          // telemetria vem por roda (esq/dir); aqui por motor (A/B)
   const t = E && E.tel; if (!t) return [null, null];
@@ -543,7 +550,7 @@ function desenharTopo() {
   $("bAuto").classList.toggle("ligado", E.auto);
   const sg = E.seguidor;
   if (!sg || sg.idade > 1.0) $("tSeguidor").textContent = "seguidor: não está rodando (no Pi: seguir_tag.py --agente)";
-  else $("tSeguidor").textContent = `seguidor: ${sg.estado}` + (sg.tag ? ` · tag ${sg.tag.id} a ${Number(sg.tag.dist_cm).toFixed(1)} cm, ${Number(sg.tag.angulo_deg).toFixed(1)}°` : " · sem tag") +
+  else $("tSeguidor").textContent = `seguidor: ${sg.estado}` + (sg.busca ? ` (${sg.busca})` : "") + (sg.tag ? ` · tag ${sg.tag.id} a ${Number(sg.tag.dist_cm).toFixed(1)} cm, ${Number(sg.tag.angulo_deg).toFixed(1)}°` : " · sem tag") +
     ` · quer v ${sg.v.toFixed(2)} m/s, w ${sg.w.toFixed(2)} rad/s` + (E.auto ? "" : " (só mostrando: clique SEGUIR)");
   if (t) {
     chip("cBateria", t.bateria_v ? `bateria ${t.bateria_v.toFixed(2)} V` : "bateria —", t.falhas.includes("bateria_baixa") ? "ruim" : t.bateria_v ? "ok" : "");

@@ -2,7 +2,9 @@
   "_leia": [
     "Parametros do seguir_tag.py. Mude aqui; nao precisa mexer em codigo. Unidades no proprio nome (cm, graus, m/s, rad/s).",
     "tag_alvo: ID da AprilTag a seguir. null = a tag mais proxima que aparecer.",
-    "Os ganhos e limites sao conservadores para o primeiro teste com o robo suspenso. Aumente aos poucos no chao."
+    "Os ganhos e limites sao conservadores para o primeiro teste com o robo suspenso. Aumente aos poucos no chao.",
+    "BUSCA (sem tag ha procurar_apos_s): gira busca_passo_graus, para busca_olhar_s olhando, repete ate a volta inteira; nao achou -> anda busca_avancar_cm reto e recomeca. busca_ciclos_max voltas+avancos sem achar -> para (0 = nunca para).",
+    "O angulo girado vem do giroscopio do ESP32 (MPU-6050); busca_folga_graus = quanto o robo ainda gira depois do comando zerar (valor inicial: a busca mede e ajusta sozinha). busca_w_rad_s baixo demais: as rodas so chiam."
   ],
   "tag_alvo": 0,
   "parar_a_cm": 20.0,
@@ -20,7 +22,16 @@
 
   "parar_se_perder_tag_s": 0.5,
   "procurar_apos_s": 2.0,
-  "procurar_w_rad_s": 0.0,
+
+  "busca_ligada": true,
+  "busca_passo_graus": 30.0,
+  "busca_folga_graus": 10.0,
+  "busca_w_rad_s": 2.0,
+  "busca_rampa_w_rad_s2": 10.0,
+  "busca_olhar_s": 0.8,
+  "busca_avancar_cm": 40.0,
+  "busca_v_m_s": 0.12,
+  "busca_ciclos_max": 3,
 
   "url_tags": "http://127.0.0.1:8080/tags",
   "taxa_comando_hz": 20,

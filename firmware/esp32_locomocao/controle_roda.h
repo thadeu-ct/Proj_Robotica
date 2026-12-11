@@ -73,6 +73,59 @@ struct PIRoda {
   }
 };
 
+inline float ajustar_angulo(float a) {                // radianos em (-pi, pi]
+  while (a > (float)M_PI) a -= 2.0f * (float)M_PI;
+  while (a <= -(float)M_PI) a += 2.0f * (float)M_PI;
+  return a;
+}
+
+// Manter o rumo pelo giroscopio (MPU-6050): corrige a deriva das rodas (motores diferentes, malha aberta).
+// O rumo desejado anda junto com o comando: ref += w_cmd * dt.
+//  - reto (|w| < W_RETO): PI no erro de rumo; o integral aprende o desequilibrio dos motores, e o robo
+//    segue reto no rumo em que estava.
+//  - curva: o erro fica limitado a erro_curva (a referencia nao "foge" na frente de um robo lento, senao ele
+//    passa do angulo ao parar) e o integral congela. Assim o robo gira ~na taxa pedida e para perto do angulo certo.
+// Seguranca: andando reto, o erro nunca passa de erro_max (a referencia e arrastada junto). Se ficar no limite
+// por mais de t_desiste (sinal do giroscopio invertido = realimentacao positiva, ou roda travada),
+// desliga a correcao ate o robo parar ("desistiu" = true, para avisar).
+// Testado no computador por firmware/teste_host/teste_controle.cpp (roda 20% fraca: 70 graus -> 0,1 grau em 5 s).
+struct ManterRumo {
+  static constexpr float W_RETO = 0.05f;   // [rad/s] abaixo disso o comando e "reto"
+  float kp = 3.0f;           // [1/s]: rad/s de correcao por rad de erro
+  float ki = 2.0f;           // [1/s^2]
+  float corr_max = 1.0f;     // [rad/s]
+  float erro_max = 0.35f;    // [rad] (~20 graus), andando reto
+  float erro_curva = 0.052f; // [rad] (~3 graus), em curva
+  float t_desiste = 1.5f;    // [s]
+  float ref = 0.0f, erro = 0.0f, integ = 0.0f, t_saturado = 0.0f;
+  bool ativo = false, desistiu = false;
+
+  // v, w: comando [m/s, rad/s]; rumo: medido [rad, + = esquerda]. Devolve o w para a cinematica.
+  float passo(float v, float w, float rumo, float dt) {
+    if (fabsf(v) < 1e-3f && fabsf(w) < 1e-3f) {      // parado: solta (e limpa a desistencia)
+      zerar();
+      return w;
+    }
+    if (desistiu) return w;
+    if (!ativo) { ref = rumo; ativo = true; integ = t_saturado = 0.0f; }
+    bool curva = fabsf(w) >= W_RETO;
+    float lim = curva ? erro_curva : erro_max;
+    ref = ajustar_angulo(ref + w * dt);
+    erro = ajustar_angulo(ref - rumo);
+    if (fabsf(erro) >= lim) {
+      erro = copysignf(lim, erro);
+      ref = ajustar_angulo(rumo + erro);
+      if (!curva) t_saturado += dt;
+      if (t_saturado > t_desiste) { zerar(); desistiu = true; return w; }
+    } else {
+      t_saturado = 0.0f;
+    }
+    if (ki > 0.0f && !curva) integ = limitar(integ + erro * dt, corr_max / ki);
+    return w + limitar(kp * erro + ki * integ, corr_max);
+  }
+  void zerar() { ativo = desistiu = false; erro = integ = t_saturado = 0.0f; }
+};
+
 // Velocidade da roda: diferenca de contagens numa JANELA das ultimas N amostras (resolucao N vezes
 // melhor que so a ultima amostra: a 100 Hz e 720 contagens/volta, 1 contagem em 10 ms = 0,87 rad/s;
 // em 50 ms = 0,17 rad/s) e filtro EMA por cima (secao 1.6). Atraso da janela: ~N/2 amostras.

@@ -24,6 +24,8 @@ struct Parametros {
   float garra_servo, garra_aberta, garra_fechada, servo_saida, pca_end, servo_boot;
   // ------------------------------------------------------------ sensores
   float shunt, bat_min, imu_inv;
+  // ------------------------------------------------------------ manter o rumo pelo giroscopio
+  float rumo_malha, rumo_kp, rumo_ki, rumo_corr, rumo_erro;
 };
 
 struct DefParam {
@@ -100,6 +102,12 @@ static const DefParam DEF_PARAMS[] = {
   {"shunt",        PR_(shunt),           0.1f,     0.001f,  1,       "INA219: resistor shunt [ohm] (R100 = 0,1)"},
   {"bat_min",      PR_(bat_min),         10.5f,    0,       13,      "bateria abaixo disso [V] -> falha bateria_baixa (0 = desliga o aviso)"},
   {"imu_inv",      PR_(imu_inv),         0,        0,       1,       "1 = inverte o sinal do rumo do MPU-6050 (rumo + = girou para a esquerda)"},
+
+  {"rumo_malha",   PR_(rumo_malha),      1,        0,       1,       "1 = usa o giroscopio (MPU-6050) para andar reto e girar o angulo certo; 0 = so as rodas"},
+  {"rumo_kp",      PR_(rumo_kp),         3,        0,       20,      "manter rumo: rad/s de correcao por rad de erro [1/s]. Robo zigue-zagueia: diminua"},
+  {"rumo_ki",      PR_(rumo_ki),         2,        0,       20,      "manter rumo: integral [1/s^2]; tira o desvio que sobra quando um motor e mais fraco"},
+  {"rumo_corr",    PR_(rumo_corr),       1,        0,       5,       "manter rumo: correcao maxima [rad/s]"},
+  {"rumo_erro",    PR_(rumo_erro),       20,       1,       90,      "manter rumo: erro maximo [graus]; preso no limite por 1,5 s -> desiste ate parar"},
 };
 #undef PR_
 #undef PV_
@@ -129,7 +137,8 @@ inline int param_mudar(Parametros& p, const char* nome, float valor) {
   float* ptr = param_ptr(p, d);
   bool chave = strncmp(nome, "inv_", 4) == 0 || strcmp(nome, "malha") == 0 || strcmp(nome, "motor_esq") == 0 || strcmp(nome, "troca_enc") == 0 || strcmp(nome, "garra_servo") == 0 ||
                strstr(nome, "_canal") != nullptr ||
-               strcmp(nome, "servo_saida") == 0 || strcmp(nome, "servo_boot") == 0 || strcmp(nome, "imu_inv") == 0;
+               strcmp(nome, "servo_saida") == 0 || strcmp(nome, "servo_boot") == 0 || strcmp(nome, "imu_inv") == 0 ||
+               strcmp(nome, "rumo_malha") == 0;
   if (chave) valor = roundf(valor);                          // 0/1/2: nada de 0,5
   float antes = *ptr;
   *ptr = valor;
