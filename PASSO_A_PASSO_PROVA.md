@@ -14,8 +14,7 @@ Faça uma vez em **cada computador** que pode ser usado na prova:
    git pull
    ```
    Se ainda não tiver o projeto, veja `COMO_USAR.md`, seção 1.
-2. Baixe o modelo do YOLO e coloque em `visao/pi/models/nano_LR.pt`. O nome tem de ser exatamente esse:
-   <https://drive.google.com/file/d/1cCUODYfDTvR37pXZ-W56I93ek-b2t0Tz/view?usp=drivesdk>
+2. Confira que o modelo do YOLO veio com o `git pull`: o arquivo `visao/pi/models/nano_LR.pt` tem de existir.
 3. Com o computador **na mesma rede do robô**, rode:
    ```
    python robo.py instalar

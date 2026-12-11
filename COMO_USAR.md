@@ -26,7 +26,7 @@ Tudo roda com **um programa**: `robo.py`, na pasta principal do projeto. Ele fun
    cd Proj_Robotica
    ```
    Para pegar atualizações depois: `git pull`.
-4. **Modelo do YOLO** (`nano_LR.pt`, 5 MB). Ele **não está no git**. Baixe aqui e coloque em `visao/pi/models/nano_LR.pt`, com esse nome exato: <https://drive.google.com/file/d/1cCUODYfDTvR37pXZ-W56I93ek-b2t0Tz/view?usp=drivesdk>. Sem ele, tudo funciona, menos o reconhecimento de objetos.
+4. **Modelo do YOLO** (`visao/pi/models/nano_LR.pt`, 5 MB): já vem com o `git clone`/`git pull`, não precisa baixar.
 5. **Ligue o robô** (veja a seção 2) com o computador na **mesma rede Wi-Fi** do robô e rode:
    ```
    python robo.py instalar

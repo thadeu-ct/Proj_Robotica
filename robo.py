@@ -252,8 +252,8 @@ def cmd_instalar(args):
     if MODELO.exists():
         ok(str(MODELO.relative_to(RAIZ)))
     else:
-        aviso(f"falta {MODELO.relative_to(RAIZ)} (fica fora do git). Peca o arquivo nano_LR.pt para a equipe e "
-              "coloque nessa pasta. Sem ele tudo funciona, menos o YOLO.")
+        aviso(f"falta {MODELO.relative_to(RAIZ)} (vem com o git): rode \"git pull\". Sem ele tudo funciona, "
+              "menos o YOLO.")
 
     say("Chave SSH para o Pi (para nao digitar a senha do Pi toda hora)")
     chave = Path.home() / ".ssh" / "id_ed25519"

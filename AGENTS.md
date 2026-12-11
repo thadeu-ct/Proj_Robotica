@@ -11,7 +11,7 @@ Rover de resgate da disciplina de Robótica (ENG4461, PUC-Rio). Este arquivo é 
 - **Tudo em português** (código, comentários, commits, docs). Nos `.py`, os comentários vão **sem acento** (terminal do Pi).
 - **O computador da equipe pode ser Windows.** Tudo o que roda no PC passa pelo `robo.py` (só biblioteca padrão + `ssh`/`scp` do sistema). Não crie dependência de bash, `tmux`, `curl` ou `ipconfig` no lado do PC. No Pi (Linux), bash é normal.
 - Script mandado ao Pi por `ssh ... bash -s` vai **em bytes**, nunca em modo texto: no Windows, o modo texto troca `\n` por `\r\n` e o bash do Pi quebra (`robo.py: ssh()`).
-- **O repositório é público.** Nunca commite senhas (`ground_station/config_local.json` está no `.gitignore`), nem pesos do YOLO (`visao/pi/models/`, que ficam num link do Drive no `COMO_USAR.md`).
+- **O repositório é público.** Nunca commite senhas (`ground_station/config_local.json` está no `.gitignore`). O modelo do YOLO em uso (`visao/pi/models/nano_LR.pt`, 5 MB) está no git desde 11/12, por decisão da equipe; outros pesos e exportações (`visao/pi/models/*`, `*.pt`, `*.onnx`) continuam fora.
 - Os arquivos do Pi em `~/yolo/robotica` são **cópias**: edite no repo. O `robo.py painel/competicao` (ou `subir_pi.sh`) reenvia a versão do git.
 - Commits sem `Co-Authored-By`; `git add` arquivo por arquivo; `git pull --ff-only` antes do push.
 - Valide antes de documentar. Sem robô, use os testes e simuladores da seção 9.

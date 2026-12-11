@@ -2,8 +2,9 @@ __pycache__/
 *.pt
 .env
 
-# pesos/modelos exportados ficam fora do git (distribuir por scp)
-visao/pi/models/
+# pesos/modelos exportados ficam fora do git (distribuir por scp), menos o modelo do YOLO em uso
+visao/pi/models/*
+!visao/pi/models/nano_LR.pt
 *.onnx
 *.ncnn.bin
 visao/pc/.venv/
