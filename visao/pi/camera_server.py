@@ -157,6 +157,18 @@ class TagState:
         self.proc_ms = 0.0
         self.fps = 0.0
         self.erro = ""
+        self.ignoradas = set()    # IDs de AprilTags marcadas para ignorar (ex.: icosaedro)
+
+    def ignorar_tag(self, tag_id):
+        with self.cond:
+            if tag_id > 0:
+                self.ignoradas.add(int(tag_id))
+            return sorted(self.ignoradas)
+
+    def limpar_ignoradas(self):
+        with self.cond:
+            self.ignoradas.clear()
+            return []
 
     def put(self, frame_seq, ts_frame, tags, json_tags, proc_ms):
         with self.cond:
@@ -174,6 +186,7 @@ class TagState:
                 "proc_ms": round(self.proc_ms, 1), "fps": round(self.fps, 1), "tags": self.json_tags,
                 "tag_mm": runner.det.tag_mm if runner else None, "escala": round(runner.escala, 4) if runner else None,
                 "erro": self.erro, "time": time.time(), "ligado": tags_ligadas.is_set(),
+                "ignoradas": sorted(self.ignoradas),
             }
 
 
@@ -452,10 +465,24 @@ class Handler(BaseHTTPRequestHandler):
             pedido = dict(kv.split("=", 1) for kv in q.split("&") if "=" in kv).get("on")
             estado = ligar_tags(pedido in ("1", "true", "on")) if pedido is not None else tags_ligadas.is_set()
             return self._send(200, "application/json", json.dumps({"tags_on": estado}).encode())
+        if path == "/ignorar_tag":
+            q = self.path.split("?", 1)[1] if "?" in self.path else ""
+            tid = dict(kv.split("=", 1) for kv in q.split("&") if "=" in kv).get("id")
+            try:
+                lista = tagstate.ignorar_tag(int(tid))
+                log(f"[tag] ignorada tag ID {tid} -> lista: {lista}")
+                return self._send(200, "application/json", json.dumps({"ok": True, "ignoradas": lista}).encode())
+            except (TypeError, ValueError):
+                return self._send(400, "application/json", b'{"ok": false, "erro": "id invalido"}')
+        if path == "/limpar_ignoradas":
+            lista = tagstate.limpar_ignoradas()
+            log("[tag] lista de tags ignoradas limpa")
+            return self._send(200, "application/json", json.dumps({"ok": True, "ignoradas": lista}).encode())
         if path == "/tags":
             if not tags_ligadas.is_set():             # desligada: lista vazia (nao e erro)
                 return self._send(200, "application/json", json.dumps(
-                    {"ligado": False, "tags": [], "seq": tagstate.res_seq, "time": time.time()}).encode())
+                    {"ligado": False, "tags": [], "ignoradas": sorted(tagstate.ignoradas),
+                     "seq": tagstate.res_seq, "time": time.time()}).encode())
             depois = None
             q = self.path.split("?", 1)[1] if "?" in self.path else ""
             for kv in q.split("&"):

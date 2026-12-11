@@ -203,6 +203,7 @@ class Agente:
         self.bateria = None                # (dict, hora)
         self.tel = ((None, None), 0.0)     # (rumo_graus, v_m_s), hora: devolvido ao seguir_tag
         self.mpu = None                    # MPU-6050 presente? (STATUS do ESP32)
+        self.com_item = False              # True apos fechar garra -> volta para AprilTag 0 (base)
         self.sk_udp, self.end_seguidor, self.t_seguidor = None, None, 0.0
         self.falhas = set()
         self.motivo_parado = None
@@ -291,8 +292,9 @@ class Agente:
             elif cmd == "gripper":
                 acao = str(d.get("action", "")).lower()
                 if acao in ("open", "close"):
+                    self.com_item = (acao == "close")
                     self.fila_texto.append("garra abrir" if acao == "open" else "garra fechar")
-                    log("garra: %s" % acao)
+                    log("garra: %s (alvo: %s)" % (acao, "base tag 0" if self.com_item else "itens"))
                 else:
                     log("cmd/gripper invalido: %r" % d.get("action"))
             elif cmd == "arm":
@@ -441,7 +443,8 @@ class Agente:
         (rumo, v), t_tel = self.tel
         fresca = agora - t_tel < 0.5
         msg = {"ativo": self.modo == "AUTONOMO" and modo_esp == proto.MODO_AUTONOMO, "ts": round(time.time(), 3),
-               "rumo_graus": rumo if fresca else None, "v_m_s": round(v, 4) if fresca else None, "mpu": self.mpu}
+               "rumo_graus": rumo if fresca else None, "v_m_s": round(v, 4) if fresca else None, "mpu": self.mpu,
+               "com_item": self.com_item}
         try:
             self.sk_udp.sendto(json.dumps(msg).encode(), self.end_seguidor)
         except OSError:

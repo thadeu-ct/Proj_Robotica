@@ -163,6 +163,45 @@ else:
     log(f"[tag] AprilTag local: {args.tag_familias}, lado {args.tag_mm:.0f} mm, escala x{escala:.3f}")
 
 
+pi_base = base if pitags is not None else (f"http://{args.pi}:{args.porta}" if getattr(args, "pi", None) else None)
+ico_estado = {}       # tag_id -> [t_inicio, t_ultimo_visto]
+ico_ignoradas = set() # tag_ids ja enviadas ao Pi para ignorar
+
+
+def _enviar_ignorar_tag(url_base, tag_id):
+    import urllib.request
+    try:
+        urllib.request.urlopen(f"{url_base}/ignorar_tag?id={int(tag_id)}", timeout=1.0).close()
+    except OSError as e:
+        log(f"[icosaedro] falha avisando Pi sobre tag {tag_id}: {e}")
+
+
+def verificar_icosaedro(dets, tags, agora):
+    """Se o YOLO confirmar 'icosaedro' por >= 1.0s perto de uma AprilTag != 0, marca a tag para ignorar."""
+    if not pi_base:
+        return
+    icos = [d for d in dets if d["nome"] == "icosaedro"]
+    tags_itens = [t for t in tags if t.get("id", 0) != 0 and "center" in t]
+    vistas_agora = set()
+    if icos and tags_itens:
+        for d in icos:
+            x1, y1, x2, y2 = d["xyxy"]
+            ix, iy = (x1 + x2) * 0.5, (y1 + y2) * 0.5
+            t_prox = min(tags_itens, key=lambda t: (t["center"][0] - ix) ** 2 + (t["center"][1] - iy) ** 2)
+            vistas_agora.add(int(t_prox["id"]))
+    for tid in vistas_agora:
+        if tid in ico_estado and agora - ico_estado[tid][1] <= 0.35:
+            ico_estado[tid][1] = agora
+        else:
+            ico_estado[tid] = [agora, agora]
+        if tid not in ico_ignoradas and (agora - ico_estado[tid][0]) >= 1.0:
+            ico_ignoradas.add(tid)
+            log(f"[icosaedro] confirmado por 1.0s perto da tag ID {tid} -> marcando para ignorar")
+            threading.Thread(target=_enviar_ignorar_tag, args=(pi_base, tid), daemon=True).start()
+    for tid in [k for k, v in ico_estado.items() if agora - v[1] > 0.35]:
+        del ico_estado[tid]
+
+
 # --------------------------------------------------------------------------- desenho
 def texto(img, s, org, cor=(255, 255, 255), escala_f=0.55, fundo=(0, 0, 0), esp=1):
     (w, h), b = cv2.getTextSize(s, cv2.FONT_HERSHEY_SIMPLEX, escala_f, esp)
@@ -462,6 +501,7 @@ try:
             msg = ""
         anot = img.copy()
         desenhar(anot, dets, tags, hud, msg)
+        verificar_icosaedro(dets, tags, time.time())
         ultimo = (anot, tags)
         if dash is not None:
             dash.atualizar(dets)

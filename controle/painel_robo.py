@@ -377,6 +377,7 @@ class Robo:
         self.conectado_antes = False
         self.fila_texto = collections.deque()
         self.auto = False                    # SEGUIR APRILTAG ligado na pagina
+        self.com_item = False                # True apos fechar garra -> volta para AprilTag 0 (base)
         self.desligado = False               # botao DESLIGAR: motores parados ate reiniciar o painel
         self.seguidor, self.t_seguidor = None, 0.0   # ultimo datagrama do seguir_tag.py
         self.sk_udp, self.end_seguidor = None, None  # para devolver ao seguidor o rumo e se ele esta no comando
@@ -397,6 +398,12 @@ class Robo:
         if len(cmd.encode()) > proto.MAX_CARGA:
             self.anotar(f"comando com mais de {proto.MAX_CARGA} letras: nao enviado", "painel")
             return
+        partes = cmd.lower().split()
+        if len(partes) >= 2 and partes[0] == "garra":
+            if partes[1] in ("fechar", "close"):
+                self.com_item = True
+            elif partes[1] in ("abrir", "open"):
+                self.com_item = False
         self.fila_texto.append(cmd)
 
     def ao_receber_linha(self, linha):
@@ -519,7 +526,8 @@ class Robo:
         msg = {"ativo": modo == proto.MODO_AUTONOMO, "ts": round(agora, 3),
                "rumo_graus": tel["rumo_graus"] if tel else None,
                "v_m_s": round((tel["v_esq_m_s"] + tel["v_dir_m_s"]) / 2, 4) if tel else None,
-               "mpu": st["i2c"]["mpu6050"] if st else None}
+               "mpu": st["i2c"]["mpu6050"] if st else None,
+               "com_item": self.com_item}
         try:
             self.sk_udp.sendto(json.dumps(msg).encode(), self.end_seguidor)
         except OSError:

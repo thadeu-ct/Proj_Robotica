@@ -73,8 +73,10 @@
     <div class="linha">
       <button data-garra="open">Abrir garra (O)</button>
       <button data-garra="close">Fechar garra (F)</button>
+      <button id="braco-rep">Repouso</button>
     </div>
-    <div class="linha" style="margin-top:10px" id="presets"></div>
+    <div id="servos-ctrl" style="margin-top:10px"></div>
+    <div class="linha" style="margin-top:8px" id="presets"></div>
   </section>
 
   <section class="painel">
@@ -104,6 +106,46 @@ $("det-botoes").innerHTML = ARTEFATOS.map(a => `<button data-art="${a}">${a}</bu
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => cmd("mode", { mode: b.dataset.mode }));
 document.querySelectorAll("[data-state]").forEach(b => b.onclick = () => cmd("state", { state: b.dataset.state }));
 document.querySelectorAll("[data-garra]").forEach(b => b.onclick = () => cmd("gripper", { action: b.dataset.garra }));
+
+// ---- controle manual dos 4 servos do braco (mesmos limites calibrados no ESP32)
+const SERVOS = [
+  { n: 1, min: 10,  max: 140, val: 65 },
+  { n: 2, min: 105, max: 180, val: 105 },
+  { n: 3, min: 50,  max: 100, val: 50 },
+  { n: 4, min: 75,  max: 170, val: 75 },
+];
+let ultimoBraco = 0;
+function enviarBraco(forcar) {
+  const agora = Date.now();
+  if (!forcar && agora - ultimoBraco < 80) return;
+  ultimoBraco = agora;
+  cmd("arm", { joints: SERVOS.map(s => s.val) });
+}
+$("servos-ctrl").innerHTML = SERVOS.map((s, i) => `
+  <div class="linha" style="margin:6px 0">
+    <span style="min-width:64px">Servo ${s.n}</span>
+    <button data-sd="${i}:-5">−5</button>
+    <input type="range" id="sr${i}" min="${s.min}" max="${s.max}" value="${s.val}" style="flex:1">
+    <button data-sd="${i}:5">+5</button>
+    <b id="sv${i}" style="min-width:34px;text-align:right">${s.val}°</b>
+  </div>`).join("");
+SERVOS.forEach((s, i) => {
+  const r = $("sr" + i), t = $("sv" + i);
+  r.oninput = () => { s.val = Number(r.value); t.textContent = s.val + "°"; enviarBraco(false); };
+  r.onchange = () => { s.val = Number(r.value); t.textContent = s.val + "°"; enviarBraco(true); };
+});
+document.querySelectorAll("[data-sd]").forEach(b => b.onclick = () => {
+  const [i, d] = b.dataset.sd.split(":").map(Number);
+  const s = SERVOS[i];
+  s.val = Math.max(s.min, Math.min(s.max, s.val + d));
+  $("sr" + i).value = s.val; $("sv" + i).textContent = s.val + "°";
+  enviarBraco(true);
+});
+$("braco-rep").onclick = () => {
+  const reps = [65, 105, 50, 75];
+  SERVOS.forEach((s, i) => { s.val = reps[i]; $("sr" + i).value = s.val; $("sv" + i).textContent = s.val + "°"; });
+  enviarBraco(true);
+};
 document.querySelectorAll("[data-art]").forEach(b => b.onclick = () => {
   if (confirmarDet === b.dataset.art) { cmd("detection", { artifact: b.dataset.art }); confirmarDet = null; b.textContent = b.dataset.art; return; }
   confirmarDet = b.dataset.art; b.textContent = "confirmar " + b.dataset.art + "?";

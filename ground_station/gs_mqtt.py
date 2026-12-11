@@ -290,11 +290,15 @@ class GS:
                 raise ValueError("acao invalida")
             self.publicar_cmd("gripper", {"action": d["action"]})
         elif tipo == "arm":
-            preset = d.get("preset")
-            juntas = (BRACO.get("presets") or {}).get(preset)
-            if juntas is None:
-                raise ValueError("preset desconhecido")
-            self.publicar_cmd("arm", {"joints": juntas, "preset": preset})
+            if "joints" in d and isinstance(d["joints"], list) and len(d["joints"]) >= 1:
+                juntas = [float(x) for x in d["joints"][:4]]
+                self.publicar_cmd("arm", {"joints": juntas})
+            else:
+                preset = d.get("preset")
+                juntas = (BRACO.get("presets") or {}).get(preset)
+                if juntas is None:
+                    raise ValueError("preset desconhecido")
+                self.publicar_cmd("arm", {"joints": juntas, "preset": preset})
         elif tipo == "detection":
             if d.get("artifact") not in ARTEFATOS:
                 raise ValueError("artefato invalido")

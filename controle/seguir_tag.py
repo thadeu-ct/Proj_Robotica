@@ -309,10 +309,16 @@ class Seguidor:
     def fase_busca(self):
         return self.busca.fase if self.buscando else None
 
-    def escolher(self, tags):
+    def escolher(self, tags, ignoradas=(), com_item=False):
         validas = [t for t in tags if "dist_cm" in t]
         if self.c["tag_alvo"] is not None:
             validas = [t for t in validas if t["id"] == self.c["tag_alvo"]]
+        elif com_item:
+            # Com item na garra: volta exclusivamente para a base (AprilTag 0)
+            validas = [t for t in validas if t["id"] == 0]
+        else:
+            # Procurando item: ignora a base (0) e tags marcadas como icosaedro
+            validas = [t for t in validas if t["id"] != 0 and t["id"] not in ignoradas]
         return min(validas, key=lambda t: t["dist_cm"]) if validas else None
 
     def passo(self, snap, agora, dt, ret=None):
@@ -320,7 +326,9 @@ class Seguidor:
         ret = retorno do dono da serial (rumo do giroscopio, velocidade, se o seguidor esta no comando) ou None."""
         c = self.c
         ativo = ret.get("ativo", True) if ret else True
-        tag = self.escolher(snap["tags"]) if snap else None
+        ignoradas = set(snap.get("ignoradas", [])) if snap else set()
+        com_item = bool(ret.get("com_item", False)) if ret else False
+        tag = self.escolher(snap["tags"], ignoradas, com_item) if snap else None
         # tag de um quadro velho (camera_server travou ou tag sumiu) nao vale
         if tag is not None and agora - snap.get("ts_frame", agora) > 0.5:
             tag = None
