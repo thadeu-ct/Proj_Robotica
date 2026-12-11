@@ -144,19 +144,6 @@
 
       <!-- ---------------------------------------------------- braco -->
       <div id="aba-braco">
-        <div class="linha">
-          <button id="bRepouso">Todos para o repouso</button>
-          <button id="bSoltar">Soltar todos</button>
-          <button id="bSalvar1" class="primario">Salvar calibração no ESP32</button>
-        </div>
-        <p class="ajuda"><b>Repouso</b>: os 4 servos vão para a posição de descanso. <b>Soltar</b>: tira a força dos servos (o braço cai!). <b>Salvar</b>: grava limites e posições no ESP32 (sem salvar, vale só até desligar).</p>
-        <div class="servo"><div class="topo"><b>Garra</b><span class="fraco num" id="gPos">—</span></div>
-          <div class="linha"><button id="gAbrir" class="primario">Abrir garra (O)</button><button id="gFechar" class="primario">Fechar garra (F)</button></div>
-          <p class="ajuda">Abrir/Fechar levam o servo da garra até os ângulos marcados. Para acertar: mova o servo da garra (no card dele, abaixo) até a garra ficar aberta e clique <b>Marcar aberta</b>; faça o mesmo fechada.</p>
-          <div class="linha"><button id="gMarcarA">Marcar aberta</button><button id="gMarcarF">Marcar fechada</button>
-            <label class="fraco">A garra é o <select id="sGarraServo"><option value="1">servo 1</option><option value="2">servo 2</option>
-              <option value="3">servo 3</option><option value="4">servo 4</option></select></label></div></div>
-        <p class="fraco">Para achar os limites: <b>Liberar 0–180</b>, mova devagar com ±1/±5 até o batente seguro, clique <b>Marcar mín</b> / <b>Marcar máx</b>. No fim, <b>Salvar</b>. Sem salvar, vale só até desligar.</p>
         <div id="servos"></div>
       </div>
 
@@ -216,6 +203,21 @@
         <input id="iCmd" type="text" placeholder="comando (ex.: servo 1 90, p duty_max 0.5, ajuda) + Enter" style="flex:1">
         <button data-cmd="ajuda">ajuda</button><button data-cmd="info">info</button><button data-cmd="scan">scan I2C</button>
       </div>
+    </section>
+
+    <section style="margin-top:12px">
+      <h2>Braço: garra e calibração</h2>
+        <div class="linha">
+          <button id="bRepouso">Todos para o repouso</button>
+          <button id="bSoltar">Soltar todos</button>
+          <button id="bSalvar1" class="primario">Salvar calibração no ESP32</button>
+        </div>
+        <p class="ajuda"><b>Repouso</b>: os 4 servos vão para a posição de descanso. <b>Soltar</b>: tira a força dos servos (o braço cai!). <b>Salvar</b>: grava limites e posições no ESP32 (sem salvar, vale só até desligar).</p>
+        <div class="servo"><div class="topo"><b>Garra</b><span class="fraco num" id="gPos">—</span></div>
+          <div class="linha"><button id="gAbrir" class="primario">Abrir garra (O)</button><button id="gFechar" class="primario">Fechar garra (F)</button></div>
+          <p class="ajuda">Abrir/Fechar levam o servo da garra até os ângulos marcados. Para acertar: mova o servo 3 (card dele, acima) até a garra ficar aberta e clique <b>Marcar aberta</b>; faça o mesmo fechada.</p>
+          <div class="linha"><button id="gMarcarA">Marcar aberta</button><button id="gMarcarF">Marcar fechada</button></div></div>
+        <p class="fraco">Para achar os limites: <b>Liberar 0–180</b>, mova devagar com ±1/±5 até o batente seguro, clique <b>Marcar mín</b> / <b>Marcar máx</b>. No fim, <b>Salvar</b>. Sem salvar, vale só até desligar.</p>
     </section>
   </div>
 </main>
@@ -395,7 +397,6 @@ function montarServos() {
   const gs = () => Math.round(P.garra_servo || 3);
   $("gMarcarA").onclick = () => { mudados.add("garra_aberta"); cmd(`marcar ${gs()} aberta`); };
   $("gMarcarF").onclick = () => { mudados.add("garra_fechada"); cmd(`marcar ${gs()} fechada`); };
-  $("sGarraServo").onchange = () => setParam("garra_servo", $("sGarraServo").value);
   document.querySelectorAll("#aba-braco input[data-param]").forEach((inp) => inp.onchange = () => setParam(inp.dataset.param, inp.value));
 }
 montarServos();
@@ -424,7 +425,6 @@ function desenharServos() {
     }
   }
   if (P.garra_aberta !== undefined) $("gPos").textContent = `servo ${P.garra_servo} · aberta ${P.garra_aberta}° · fechada ${P.garra_fechada}°`;
-  if (P.garra_servo !== undefined && document.activeElement !== $("sGarraServo")) $("sGarraServo").value = String(Math.round(P.garra_servo));
 }
 
 // ------------------------------------------------------------------ rodas
