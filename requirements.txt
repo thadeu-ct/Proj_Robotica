@@ -1,0 +1,10 @@
+# Bibliotecas do PC da equipe (Windows, Mac ou Linux). Instalar: python robo.py instalar
+# ground station: relay de video WHIP e MQTT
+aiortc==1.16.0
+av==19.0.2
+aiohttp==3.14.5
+paho-mqtt==2.2.0
+# visao: YOLO no PC
+ultralytics>=8.4.55
+opencv-python
+numpy

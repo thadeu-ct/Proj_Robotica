@@ -237,8 +237,8 @@ function salvar() { cmd("salvar"); mudados.clear(); desenharTabela(); }
 const cam = $("cam");
 let camYolo = localStorage.getItem("camYolo") === "1";
 function abrirCamera() {
-  const url = camYolo ? `http://${location.hostname}:8091/stream` : ((E && E.camera) || `http://${location.hostname}:8080/stream`);
-  $("tCam").textContent = camYolo ? "YOLO (detector no Mac, :8091)" : "crua (Pi, :8080)";
+  const url = camYolo ? `http://localhost:8091/stream` : ((E && E.camera) || `http://${location.hostname}:8080/stream`);
+  $("tCam").textContent = camYolo ? "YOLO (detector neste PC, :8091)" : "crua (Pi, :8080)";
   $("bCamYolo").classList.toggle("ligado", camYolo); $("bCamCrua").classList.toggle("ligado", !camYolo);
   cam.src = url + (url.includes("?") ? "&" : "?") + "t=" + Date.now();
 }

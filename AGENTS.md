@@ -40,6 +40,8 @@ A AprilTag roda **no Pi**, e não no Mac, para o controle autônomo não depende
 
 ## Como ligar
 
+- **Equipe (Windows/Mac): `python robo.py instalar | checar | painel | competicao | rede | gravar-esp | parar`**, guia em `COMO_USAR.md`. O `robo.py` só usa a biblioteca padrão + `ssh`/`scp`; as bibliotecas pesadas ficam no `.venv` da raiz (`requirements.txt`). Os itens abaixo são os scripts antigos de Mac/Linux, que continuam valendo.
+
 - **Competição / cadeia completa**: `PI_IP=<ip> ground_station/iniciar_gs.sh`. Reinicia o Pi com `--h264` e sobe relay, detector e dashboard. Ver `docs/ground_station.md`.
 - **Laboratório (só visão, MJPEG)**: `visao/pc/iniciar.sh [IP]`. Envia os arquivos ao Pi, sobe o servidor e abre a janela do detector. Ver `visao/pc/README.md`.
 - **Só o Pi**: `ssh puc@<IP> 'bash yolo/robotica/iniciar_servidor.sh 8080 --tag-mm 42 --tag-familias 25h9 [--h264 udp://IP_DO_MAC:5000]'`. A saída aparece com `tmux attach -t cam` no Pi.
