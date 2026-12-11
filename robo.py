@@ -339,7 +339,7 @@ curl -s -m 2 http://127.0.0.1:8080/status >/dev/null && echo "   camera ja no ar
 PY=$HOME/yolo/.venv/bin/python
 tmux new-session -d -s painel "cd ~/yolo/robotica/controle && $PY painel_robo.py 2>&1 | tee -a ~/painel.log"
 sleep 1.5
-tmux new-session -d -s seguir "cd ~/yolo/robotica/controle && $PY seguir_tag.py --agente --tag -1 2>&1 | tee -a ~/seguir.log"
+tmux new-session -d -s seguir "cd ~/yolo/robotica/controle && $PY seguir_tag.py --agente --tag {args.tag} 2>&1 | tee -a ~/seguir.log"
 """)
     procs = Processos()
     host = pi
@@ -399,6 +399,11 @@ def cmd_competicao(args):
         say(f"Pi: agente MQTT do robo (motores {'SIMULADOS' if args.sem_motores else 'REAIS'})")
         ssh(pi, f"""cd ~/yolo/robotica/mqtt && tmux new -d -s mqtt '../../.venv/bin/python -u robo_agente.py {motores} 2>&1 | tee agente.log'
 sleep 1; tmux has-session -t mqtt && echo '   agente no ar (tmux mqtt)'
+""")
+        # seguidor de AprilTag: so manda (v, w) ao agente; ele so move o robo no modo AUTONOMO (tecla N no controle)
+        say(f"Pi: seguidor de AprilTag ({'qualquer tag' if args.tag < 0 else f'tag {args.tag}'}), ativo no modo AUTONOMO")
+        ssh(pi, f"""cd ~/yolo/robotica/controle && tmux new -d -s seguir '../../.venv/bin/python -u seguir_tag.py --agente --tag {args.tag} 2>&1 | tee -a ~/seguir.log'
+sleep 1; tmux has-session -t seguir && echo '   seguidor no ar (tmux seguir)'
 """)
         say("MQTT da ground station: controle do operador em http://localhost:8001")
         procs.rodar("gs_mqtt", [py, "-u", "ground_station/gs_mqtt.py"])
@@ -518,9 +523,11 @@ def main():
     sub.add_parser("checar")
     pp = sub.add_parser("painel")
     pp.add_argument("--sem-tunel", action="store_true", help="(Mac) abre a pagina direto no IP do Pi")
+    pp.add_argument("--tag", type=int, default=-1, help="ID da AprilTag a seguir (-1 = qualquer uma)")
     pc = sub.add_parser("competicao")
     pc.add_argument("--sem-servidor", action="store_true", help="treino sem o servidor do professor (sem MQTT)")
     pc.add_argument("--sem-motores", action="store_true", help="agente MQTT com motores simulados")
+    pc.add_argument("--tag", type=int, default=-1, help="ID da AprilTag a seguir no modo AUTONOMO (-1 = qualquer uma)")
     pr = sub.add_parser("rede")
     pr.add_argument("rede", choices=["arena", "labiot"])
     sub.add_parser("gravar-esp")

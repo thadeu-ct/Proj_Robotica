@@ -14,7 +14,8 @@ Faça uma vez em **cada computador** que pode ser usado na prova:
    git pull
    ```
    Se ainda não tiver o projeto, veja `COMO_USAR.md`, seção 1.
-2. Coloque o modelo do YOLO em `visao/pi/models/nano_LR.pt` (peça o arquivo para a equipe).
+2. Baixe o modelo do YOLO e coloque em `visao/pi/models/nano_LR.pt`. O nome tem de ser exatamente esse:
+   <https://drive.google.com/file/d/1cCUODYfDTvR37pXZ-W56I93ek-b2t0Tz/view?usp=drivesdk>
 3. Com o computador **na mesma rede do robô**, rode:
    ```
    python robo.py instalar
@@ -89,6 +90,9 @@ Faça uma vez em **cada computador** que pode ser usado na prova:
      - **M** = modo manual, **N** = modo autônomo;
      - **O** = abrir garra, **F** = fechar garra;
      - botões das fases da prova.
+   - **Seguir a AprilTag sozinho:** aperte **N** (modo autônomo) no controle 8001. O robô vira para a tag e anda até ~20 cm dela.
+     - **M** volta para o manual; **espaço** para tudo.
+     - O seguidor já sobe junto no passo 4 e segue **qualquer tag**. Para seguir só uma: `python robo.py competicao --pi IP_DO_PI --tag 4`.
 6. **Para terminar:** aperte **Ctrl+C** no terminal do passo 4 e depois rode:
    ```
    python robo.py parar --pi IP_DO_PI

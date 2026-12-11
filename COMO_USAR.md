@@ -26,7 +26,7 @@ Tudo roda com **um programa**: `robo.py`, na pasta principal do projeto. Ele fun
    cd Proj_Robotica
    ```
    Para pegar atualizações depois: `git pull`.
-4. **Modelo do YOLO** (`nano_LR.pt`, 5 MB). Ele **não está no git**: peça o arquivo para a equipe e coloque em `visao/pi/models/nano_LR.pt`. Sem ele, tudo funciona, menos o reconhecimento de objetos.
+4. **Modelo do YOLO** (`nano_LR.pt`, 5 MB). Ele **não está no git**. Baixe aqui e coloque em `visao/pi/models/nano_LR.pt`, com esse nome exato: <https://drive.google.com/file/d/1cCUODYfDTvR37pXZ-W56I93ek-b2t0Tz/view?usp=drivesdk>. Sem ele, tudo funciona, menos o reconhecimento de objetos.
 5. **Ligue o robô** (veja a seção 2) com o computador na **mesma rede Wi-Fi** do robô e rode:
    ```
    python robo.py instalar
@@ -83,6 +83,7 @@ Ao terminar: `python robo.py parar`. Fechar o terminal **não** desliga o painel
    - Abrem dois endereços:
      - **http://localhost:8000**: dashboard (câmera do robô com YOLO, câmera da arena, tempo e pontos). **F** = tela cheia.
      - **http://localhost:8001**: controle do operador. W A S D dirige, **espaço** = PARAR, **M/N** = modo manual/autônomo, **O/F** = abrir/fechar garra, botões de fase.
+     - **N (autônomo) = seguir a AprilTag:** o seguidor sobe junto e segue qualquer tag. Use `--tag ID` para seguir só uma.
    - O vídeo vai sozinho para o servidor do professor, e a telemetria (MQTT) sai do robô.
 4. **Ctrl+C** no terminal para tudo no computador. Sem comandos, o robô para sozinho em menos de 0,5 s (homem-morto).
 5. Treino sem o servidor do professor: `python robo.py competicao --sem-servidor`.
