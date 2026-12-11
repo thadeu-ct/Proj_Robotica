@@ -2,6 +2,8 @@
 
 Rover de resgate (ENG4461).
 
+**Dia da prova (vídeo e telemetria para o professor): [`PASSO_A_PASSO_PROVA.md`](PASSO_A_PASSO_PROVA.md).**
+
 **Para usar o robô (Windows ou Mac): [`COMO_USAR.md`](COMO_USAR.md)**: instalar, testar no lab (`python robo.py painel`) e dia da prova (`python robo.py competicao`).
 
 Para mexer no código: **[`AGENTS.md`](AGENTS.md)** (arquitetura, portas, armadilhas conhecidas). Scripts de Mac/Linux continuam valendo: `./subir_pi.sh [IP]`, `firmware/gravar_esp32.sh`, `ground_station/iniciar_gs.sh`.

@@ -69,6 +69,8 @@ Ao terminar: `python robo.py parar`. Fechar o terminal **não** desliga o painel
 
 ## 4. Dia da prova
 
+> **Roteiro completo, comando por comando (inclui achar o IP do Pi pelo monitor): [`PASSO_A_PASSO_PROVA.md`](PASSO_A_PASSO_PROVA.md).** Abaixo vai o resumo.
+
 1. **Robô na ARENA-5G.**
    - Se o robô estava na LabIoT: com o computador ainda na LabIoT, rode `python robo.py rede arena` e digite a senha do Pi.
    - Depois **troque o computador para a ARENA-5G** e espere ~30 s.

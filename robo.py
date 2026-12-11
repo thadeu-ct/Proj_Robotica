@@ -427,7 +427,51 @@ sleep 1; tmux has-session -t mqtt && echo '   agente no ar (tmux mqtt)'
     if not args.sem_servidor:
         abrir("http://localhost:8001")
     print("   Dashboard: http://localhost:8000 (F = tela cheia)   Controle: http://localhost:8001   Logs: pasta logs/")
-    procs.esperar()
+    time.sleep(6)
+    estado = {"ok": resumo_prova(pi, not args.sem_servidor), "t": time.time(), "n": 0}
+
+    def reconferir():                      # repete a conferencia a cada 20 s ate dar certo (no maximo 6 vezes)
+        if not estado["ok"] and estado["n"] < 6 and time.time() - estado["t"] > 20:
+            estado.update(ok=resumo_prova(pi, not args.sem_servidor), t=time.time(), n=estado["n"] + 1)
+    procs.esperar(reconferir)
+
+
+def resumo_prova(pi, com_servidor):
+    """Le os logs e diz se o video e a telemetria chegaram no servidor. Devolve True se tudo OK."""
+    def log_local(nome):
+        try:
+            return (LOGS / f"{nome}.log").read_text(errors="replace")
+        except OSError:
+            return ""
+    say("Conferindo o envio para o servidor")
+    v = log_local("gs_video")
+    if not com_servidor:
+        ok("video local (sem servidor)") if "5000" in v or "video" in v.lower() else aviso("relay de video sem saida ainda")
+        return True
+    tudo = True
+    if "WHIP: publicando" in v or "conexao connected" in v:
+        ok("VIDEO: publicando no servidor (WHIP)")
+    else:
+        tudo = False
+        motivo = [l for l in v.splitlines() if "WHIP" in l][-1:] or ["sem mensagem ainda"]
+        erro(f"VIDEO ainda nao publicou: {motivo[0].strip()}")
+    g = log_local("gs_mqtt")
+    if "conectado ao broker" in g:
+        ok("TELEMETRIA (ground station): conectada ao broker")
+    else:
+        tudo = False
+        erro("ground station nao conectou ao broker MQTT (veja logs/gs_mqtt.log)")
+    a = ssh(pi, "tail -40 ~/yolo/robotica/mqtt/agente.log 2>/dev/null\n", capturar=True) or ""
+    if "conectado ao broker" in a and "perdeu o broker" not in a.split("conectado ao broker")[-1]:
+        ok("TELEMETRIA (robo): agente do Pi conectado ao broker")
+    else:
+        tudo = False
+        erro("agente do Pi nao conectou ao broker (o Pi alcanca o servidor? robo na ARENA-5G?)")
+    if tudo:
+        print("\n   \033[1;32mTUDO CERTO: video e telemetria chegando no servidor do professor.\033[0m")
+    else:
+        print("\n   Algo ainda nao conectou. Ele tenta de novo sozinho; confiro de novo em 20 s.")
+    return tudo
 
 
 def cmd_rede(args):
