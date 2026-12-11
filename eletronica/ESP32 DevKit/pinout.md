@@ -14,16 +14,15 @@ Este documento detalha o mapeamento físico do **ESP32 DevKit**, as restrições
 
 ## Resumo das Conexões do Projeto
 
-| Subsistema               | Pino do Componente                  |      GPIO ESP32       |   Pino Físico    | Observação Técnica                                             |
-| :----------------------- | :---------------------------------- | :-------------------: | :--------------: | :------------------------------------------------------------- |
-| **Barramento I2C**       | `SDA` (VL53L1X + MPU-6050 + INA219) |      **GPIO 21**      |     Pino 26      | Comunicação de dados I2C                                       |
-| **Barramento I2C**       | `SCL` (VL53L1X + MPU-6050 + INA219) |      **GPIO 22**      |     Pino 29      | Clock do barramento I2C                                        |
-| **DRV8833 (Ponte H)**    | `IN1` / `IN2`                       |   **GPIO 12 / 13**    |  Pinos 12 / 13   | Controle PWM e Direção — Motor A                               |
-| **DRV8833 (Ponte H)**    | `IN3` / `IN4`                       |   **GPIO 18 / 19**    |  Pinos 24 / 25   | Controle PWM e Direção — Motor B                               |
-| **Encoders NXT (Alim.)** | `VCC` / `GND` (Lógica Aux.)         |   **GPIO 32 / 33**    |   Pinos 6 / 7    | Alimentação lógica (`GPIO 32 = HIGH`, `GPIO 33 = LOW`)         |
-| **Encoders NXT (Sinal)** | `Canal A` (Fases 1 e 2)             |   **GPIO 34 / 35**    |   Pinos 4 / 5    | _Input-only_, Leitura de quadratura via Interrupção (`RISING`) |
-| **Encoders NXT (Sinal)** | `Canal B` (Fases 1 e 2)             |   **GPIO 36 / 39**    |   Pinos 2 / 3    | _Input-only_, Leitura de quadratura via Interrupção (`RISING`) |
-| **Servo motores Garra**  | `PWM` (MG996R)                      | **GPIO 25 / 26 / 27** | Pinos 8 / 9 / 10 | Sinal de controle, com alimentação externa                     |
+| Subsistema               | Pino do Componente                  |    GPIO ESP32    |  Pino Físico  | Observação Técnica                                             |
+| :----------------------- | :---------------------------------- | :--------------: | :-----------: | :------------------------------------------------------------- |
+| **Barramento I2C**       | `SDA` (VL53L1X + MPU-6050 + INA219) |   **GPIO 21**    |    Pino 26    | Comunicação de dados I2C                                       |
+| **Barramento I2C**       | `SCL` (VL53L1X + MPU-6050 + INA219) |   **GPIO 22**    |    Pino 29    | Clock do barramento I2C                                        |
+| **DRV8833 (Ponte H)**    | `IN1` / `IN2`                       | **GPIO 12 / 13** | Pinos 12 / 13 | Controle PWM e Direção — Motor A                               |
+| **DRV8833 (Ponte H)**    | `IN3` / `IN4`                       | **GPIO 18 / 19** | Pinos 24 / 25 | Controle PWM e Direção — Motor B                               |
+| **Encoders NXT (Alim.)** | `VCC` / `GND` (Lógica Aux.)         | **GPIO 32 / 33** |  Pinos 6 / 7  | Alimentação lógica (`GPIO 32 = HIGH`, `GPIO 33 = LOW`)         |
+| **Encoders NXT (Sinal)** | `Canal A` (Fases 1 e 2)             | **GPIO 34 / 35** |  Pinos 4 / 5  | _Input-only_, Leitura de quadratura via Interrupção (`RISING`) |
+| **Encoders NXT (Sinal)** | `Canal B` (Fases 1 e 2)             | **GPIO 36 / 39** |  Pinos 2 / 3  | _Input-only_, Leitura de quadratura via Interrupção (`RISING`) |
 
 ---
 
@@ -40,9 +39,9 @@ A tabela abaixo reflete o espelho físico da placa ESP32 DevKit, lado a lado, re
 |   **5**   | `GPIO 35` |  **Encoder A (Ch2)**   |       _Input Only_        |      Padrão I2C SDA       |     **I2C SDA**     | `GPIO 21` |  **26**   |
 |   **6**   | `GPIO 32` | **VCC Encoder / Hab.** |         _Output_          | Controle _PWM_ da rotação |  **Motor B (IN4)**  | `GPIO 19` |  **25**   |
 |   **7**   | `GPIO 33` | **GND Encoder / Hab.** |         _Output_          | Sentido de Rotação _1/0_  |  **Motor B (IN3)**  | `GPIO 18` |  **24**   |
-|   **8**   | `GPIO 25` |    **ServoMotores**    | Controle _PWM_ da rotação |             —             |          —          | `GPIO 5`  |  **23**   |
-|   **9**   | `GPIO 26` |    **ServoMotores**    | Controle _PWM_ da rotação |             —             |          —          | `GPIO 17` |  **22**   |
-|  **10**   | `GPIO 27` |    **ServoMotores**    | Controle _PWM_ da rotação |             —             |          —          | `GPIO 16` |  **21**   |
+|   **8**   | `GPIO 25` |           —            |             —             |             —             |          —          | `GPIO 5`  |  **23**   |
+|   **9**   | `GPIO 26` |           —            |             —             |             —             |          —          | `GPIO 17` |  **22**   |
+|  **10**   | `GPIO 27` |           —            |             —             |             —             |          —          | `GPIO 16` |  **21**   |
 |  **11**   | `GPIO 14` |           —            |             —             |             —             |          —          | `GPIO 4`  |  **20**   |
 |  **12**   | `GPIO 12` |   **Motor A (IN1)**    | Sentido de Rotação _1/0_  |             —             |          —          | `GPIO 2`  |  **19**   |
 |  **13**   | `GPIO 13` |   **Motor A (IN2)**    | Controle _PWM_ da rotação |             —             |          —          | `GPIO 15` |  **18**   |
@@ -74,12 +73,12 @@ O **INA219** é um monitor de derivação de corrente (shunt) e tensão compatí
 | :------------: | :-------: | :---------------------: | :-------------------------------------------------------------------- |
 |     `VCC`      | **Usado** |    `3.3V` (Pino 16)     | Alimentação lógica do I2C.                                            |
 |     `GND`      | **Usado** |     `GND` (Pino 17)     | Terra comum no barramento I2C.                                        |
-|     `SCL`      | **Usado** |   `GPIO 21` (Pino 26)   | Clock da comunicação I2C, compartilhado com o VL53L1X E MPU-6050.     |
-|     `SDA`      | **Usado** |   `GPIO 22` (Pino 29)   | Tráfego de dados no endereço padrão (_0x40_).                         |
+|     `SCL`      | **Usado** |   `GPIO 22` (Pino 29)   | Clock da comunicação I2C, compartilhado com o VL53L1X E MPU-6050.     |
+|     `SDA`      | **Usado** |   `GPIO 21` (Pino 26)   | Tráfego de dados no endereço padrão (_0x40_).                         |
 |     `VIN+`     | **Usado** |     `V+` da Bateria     | Ponto de entrada da alimentação de todo o sistema.                    |
 |     `VIN-`     | **Usado** |   Resto da eletrônica   | Usado em série com o circuito para medir a corrente total do sistema. |
 
-> Observação: para que o INA219 seja capaz de aguentar a corrente do sistema, será feito a troca do resistor shunt de 100 para 200.
+> Observação: para que o INA219 seja capaz de aguentar a corrente do sistema, será feito a troca do resistor shunt de 100mΩ para 200mΩ.
 
 ### 2. Sensor de Distância a Laser (ToF) — VL53L1X
 
@@ -167,6 +166,7 @@ O **DRV8833** é um driver de ponte H dupla baseado em MOSFETs de baixa resistê
 |  **`IN1` / `IN2`**   |  **Usado**  |     `GPIO 12 / 13`      | Controle de velocidade PWM e sentido do **Motor A**.    |
 |  **`IN3` / `IN4`**   |  **Usado**  |     `GPIO 18 / 19`      | Controle de velocidade PWM e sentido do **Motor B**.    |
 | **`OUT1`...`OUT4`**  |  **Usado**  |       Fios (NXT)        | Alimentam os dois motores Lego Mindstorms NXT.          |
+| **`EEP` (`nSleep`)** | _Não usado_ |     _Desconectado_      | Pull up interno ativa o driver.                         |
 | **`ULT` (`nFAULT`)** | _Não usado_ |     _Desconectado_      | Alerta de falhas térmicas e de sobrecorrente.           |
 
 ---
@@ -205,6 +205,37 @@ Para o projeto atual foi construido um fio específico que junta os pinos para c
 > ⚠️ **Atenção Crítica às GPIOs 34, 35, 36 e 39 do ESP32:**
 > Estes 4 pinos pertencem ao bloco de entrada pura (_GPIs_) do ESP32. Eles são excelentes para interrupções de encoders pois não possuem circuitos de saída que gerem capacitância parasita, **porém eles NÃO possuem resistores de pull-up ou pull-down internos (`INPUT_PULLUP` não tem efeito neles)**. Como o encoder do Lego NXT possui saída ativa interna (com resistores de pull-up próprios integrados ao circuito do motor), o sinal funciona diretamente; caso haja ruído eletromagnético dos motores, recomenda-se adicionar resistores externos de $10\text{ k}\Omega$ entre os fios Amarelo/Azul e o $3.3\text{ V}$.
 
-### 6. Servo motores MG996R
+### 6. Controlador PWM 16 Canais I2C — PCA9685 (Servo motores MG996R)
 
-#### O que é usado no projeto:
+O **PCA9685** é um gerador PWM dedicado de 16 canais com resolução de 12 bits controlado via barramento I2C. A utilização deste módulo no projeto retira a carga de processamento do ESP32 para geração de sinais PWM de 50Hz, além de liberar as portas GPIOs, centralizando o controle da garra (servos MG996R) no mesmo barramento I2C já utilizado pelos demais sensores.
+
+<p align="center">
+  <img src="./PCA9685.png" alt="Módulo PCA9685 - Pinagem e Conexões" width="60%">
+</p>
+
+#### Alteração de Endereço I2C (_solder bridge_)
+
+Por padrão de fábrica, o PCA9685 vem no endereço `0x40`, o que **causa conflito** com o monitor de corrente INA219.
+Para solucionar isso no hardware, foi feito uma **solda curto circuitando o pad `A5`**.
+Olhando a imagem acima, seguindo a orientação original , ou seja, com o borne de parafuso verde voltado para cima, os pads de endereço ficam no canto superior direito. A ordem deles, da direita para a esquerda, é `A0, A1, A2, A3, A4, A5`.
+Ao soldar o `A5` (o último da esquerda), somamos `+0x20` ao endereço base, mudando o módulo definitivamente para **`0x60`**.
+
+#### Conexões Físicas do Módulo (Lógica e Potência):
+
+| Pino do Módulo PCA9685    |   Status    |   Conexão no Hardware   | Justificativa / Função no Projeto                                     |
+| :------------------------ | :---------: | :---------------------: | :-------------------------------------------------------------------- |
+| **`VCC` (Pino Lateral)**  |  **Usado**  |     `3.3V` do ESP32     | Alimentação exclusiva do chip lógico PCA9685 e nivelamento do I2C.    |
+| **`GND` (Pino Lateral)**  |  **Usado**  |     `GND` do ESP32      | Referência de terra comum da lógica e do barramento I2C.              |
+| **`SDA`**                 |  **Usado**  |    `GPIO 21` (ESP32)    | Linha de dados I2C (agora respondendo no endereço `0x60`).            |
+| **`SCL`**                 |  **Usado**  |    `GPIO 22` (ESP32)    | Linha de clock I2C compartilhada.                                     |
+| **`OE` (Output Enable)**  | _Não usado_ |     _Desconectado_      | Possui pull-down interno. Sem conexão, mantém as saídas PWM ativas.   |
+| **`V+` (Borne Verde)**    |  **Usado**  | Fonte Externa (5V a 6V) | Entrada de **POTÊNCIA** exclusiva para a malha dos Servos MG996R.     |
+| **Canais `0`, `1` e `2`** |  **Usado**  |      Servos MG996R      | Controle individual de ângulo para os 3 atuadores mecânicos da garra. |
+
+#### Orientação do Conector dos Servos (MG996R)
+
+Nos 16 canais da placa (colunas de 3 pinos numeradas de `0` a `15`), o plugue fêmea de cada servo motor deve ser encaixado na seguinte orientação (com a placa deitada e o borne de alimentação apontando para baixo):
+
+1. **Pino Inferior (Preto - GND):** Recebe o fio **Marrom** (Terra) do servo MG996R (fica mais próximo da borda externa da placa).
+2. **Pino Central (Vermelho - V+):** Recebe o fio **Vermelho** (Potência) do servo MG996R.
+3. **Pino Superior (Amarelo - PWM):** Recebe o fio **Laranja** (Sinal) do servo MG996R (fica mais próximo ao chip preto no centro da placa).

@@ -382,7 +382,10 @@ async def principal():
     parar_async = asyncio.Event()
     parar_thread = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(sig, parar_async.set)
+        try:
+            loop.add_signal_handler(sig, parar_async.set)
+        except NotImplementedError:
+            signal.signal(sig, lambda *_: loop.call_soon_threadsafe(parar_async.set))
 
     pub = None
     if not args.sem_servidor:

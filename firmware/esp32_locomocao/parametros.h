@@ -69,7 +69,7 @@ static const DefParam DEF_PARAMS[] = {
   {"s1_us0",      PV_(s_us0, 0),   500,      300,    1500,   "servo 1: pulso em 0 graus [us]"},
   {"s1_us180",    PV_(s_us180, 0), 2500,     1500,   2800,   "servo 1: pulso em 180 graus [us]"},
   {"s1_vel",      PV_(s_vel, 0),   60,       0,      600,    "servo 1: velocidade maxima [graus/s]; 0 = vai direto"},
-  {"s2_canal",     PV_(s_canal, 1),      2,        0,       15,      "servo 2: canal do PCA9685 (0..15). 10/12: o teste da eletronica usa 1, 2, 14 e 15"},
+  {"s2_canal",     PV_(s_canal, 1),      0,        0,       15,      "servo 2: canal do PCA9685 (0..15). Canais fisicos em uso: 1, 0, 14 e 15"},
   {"s2_min",      PV_(s_min, 1),   45,       0,      180,    "servo 2: menor angulo permitido [graus]"},
   {"s2_max",      PV_(s_max, 1),   135,      0,      180,    "servo 2: maior angulo permitido [graus]"},
   {"s2_rep",      PV_(s_rep, 1),   90,       0,      180,    "servo 2: posicao de repouso [graus]"},
