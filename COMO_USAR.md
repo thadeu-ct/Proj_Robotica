@@ -52,20 +52,20 @@ python robo.py painel
 
 O navegador abre a página do robô (`http://IP_DO_PI:8090`, ou `http://localhost:8090` no Mac). Deixe o terminal aberto; **Ctrl+C** fecha a parte do computador.
 
-- **Dirigir:**
-  1. Clique **LIGAR MOTORES**.
-  2. **Segure** as setas da tela (ou W A S D / as setas do teclado). Soltou, o robô para.
-  3. **PARAR** ou a **barra de espaço** desligam tudo.
-  4. Comece com a velocidade em ~40%. Abaixo de ~30%, as rodas podem não ter força para girar.
-- **SEGUIR APRILTAG:** o robô vira para a tag e anda até parar a ~20 cm dela.
-  - Segurar uma tecla de direção passa por cima do seguidor. PARAR desliga.
+- **Dirigir:** os motores ficam **ligados enquanto a página estiver aberta**.
+  - **Segure** as setas da tela (ou W A S D / as setas do teclado); soltou, o robô para. **Espaço** para o movimento.
+  - Comece com a velocidade em ~40%. Abaixo de ~30%, as rodas podem não ter força para girar.
+  - Fechou a página ou caiu a rede: os motores desligam sozinhos em 1,5 s.
+- **DESLIGAR** (botão vermelho redondo, canto inferior direito): **segure 3 segundos**. Ele para tudo e desliga o Raspberry Pi; quando o LED verde do Pi parar de piscar (~20 s), pode tirar a bateria. Soltou antes dos 3 s, nada acontece. Precisa do `python robo.py instalar` feito com o robô na rede (é ele que dá essa permissão ao Pi).
+- **SEGUIR APRILTAG:** o robô vira para a tag e anda até parar a ~20 cm dela. Clique de novo (ou espaço) para parar de seguir.
+  - Segurar uma tecla de direção passa por cima do seguidor.
   - A linha "seguidor:" mostra a tag que ele vê (ID, distância, ângulo).
 - **Câmera com YOLO + tags:** mostra o vídeo com as caixas do YOLO, que roda no seu computador.
 - **Dados do robô:** velocidade e encoder de cada roda, bateria, corrente, distância do sensor da frente (ToF), rumo, posição de cada servo, sensores I2C e falhas.
 - **Aba Braço e garra:** cada servo tem um controle deslizante, botões ±1/±10, e **Marcar mín/máx/repouso** para os limites. **Salvar no ESP32** grava a calibração.
 - **Aba Rodas:** teste de cada motor, sentido, encoders e equilíbrio entre as rodas. **Use com o robô suspenso.**
 
-Ao terminar: `python robo.py parar`. Fechar o terminal **não** desliga o painel no robô.
+Ao terminar: o botão **DESLIGAR** (desliga o robô) ou `python robo.py parar` (só para o painel). Fechar o terminal **não** desliga o painel no robô.
 
 ## 4. Dia da prova
 

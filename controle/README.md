@@ -21,7 +21,8 @@ controle/painel.sh 192.168.1.70           # no Mac: abre http://192.168.1.70:809
 python3 controle/painel_robo.py --simulado   # sem robô: ESP32 de mentira, para ver a página (http://localhost:8090)
 ```
 
-- **Dirigir**: LIGAR MOTORES e WASD/setas (ou os botões da tela); espaço para. A página manda o comando a 10 Hz enquanto a tecla está apertada. O painel repassa como `CMD_VEL` a 20 Hz: sem comando por 0,3 s, v = w = 0; com a página fechada ou sem rede por 1,5 s, desliga os motores. O ESP32 ainda tem o watchdog dele (250 ms). Velocidade máxima: `--v-max 0.30` m/s e `--w-max 2.5` rad/s, vezes o controle deslizante.
+- **Dirigir**: os motores ficam ligados enquanto a página estiver aberta (não há botão de ligar). Segure WASD/setas ou os botões da tela; espaço para o movimento. A página manda o comando a 10 Hz enquanto a tecla está apertada; o painel repassa como `CMD_VEL` a 20 Hz. Sem comando por 0,3 s → v = w = 0; página fechada ou sem rede por 1,5 s → motores desligados até ela voltar. O ESP32 ainda tem o watchdog dele (250 ms).
+- **DESLIGAR** (botão vermelho redondo, segurar 3 s): para os motores e roda `sudo -n /usr/sbin/poweroff` no Pi. A permissão sem senha (só `poweroff`, `reboot` e `nmcli`, em `/etc/sudoers.d/robo`) é instalada pelo `python robo.py instalar`. Com `--simulado`, não desliga nada.
 - **Braço e garra**: cada servo com slider, ±1/±10, ligar/soltar, repouso e **marcar mín/máx/repouso** (e aberta/fechada na garra).
 - **Rodas**: teste de cada motor, sentido, qual é a esquerda, calibração automática dos encoders, contagens por volta, ganhos, zona morta e malha aberta/PI.
 - **Todos os parâmetros**: tabela gerada pelo próprio firmware (`params_info`), com faixa, padrão e explicação. "Salvar no ESP32" grava na flash; "Exportar valores" gera a lista para virar o padrão em `firmware/esp32_locomocao/parametros.h`.

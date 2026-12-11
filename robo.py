@@ -18,7 +18,6 @@ import getpass
 import json
 import os
 import platform
-import random
 import shutil
 import signal
 import socket
@@ -273,7 +272,26 @@ def cmd_instalar(args):
                             "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"],
                            input=pub.strip().encode() + b"\n")
         ok("chave instalada no Pi") if r.returncode == 0 else aviso("nao consegui instalar a chave (senha errada?)")
+    if pi:
+        permitir_sem_senha(pi)
     say("Pronto. Proximo passo: python robo.py checar")
+
+
+SUDOERS = "puc ALL=(root) NOPASSWD: /usr/sbin/poweroff, /usr/sbin/reboot, /usr/bin/nmcli"
+
+
+def permitir_sem_senha(pi):
+    """Deixa o Pi desligar (botao DESLIGAR do painel) e trocar de Wi-Fi (robo.py rede) sem pedir a senha.
+    So esses 3 comandos; o resto do sudo continua pedindo senha."""
+    say("Permissao para o painel desligar o Pi e trocar de rede sem senha")
+    if subprocess.run(["ssh", *SSH_OPTS, f"{PI_USER}@{pi}", "sudo -n -l /usr/sbin/poweroff >/dev/null 2>&1"],
+                      capture_output=True).returncode == 0:
+        return ok("ja configurado")
+    print("   digite a senha do Pi (uma vez so):")
+    r = subprocess.run(["ssh", "-t", *SSH_OPTS, f"{PI_USER}@{pi}",
+                        f"echo '{SUDOERS}' | sudo tee /etc/sudoers.d/robo >/dev/null && sudo chmod 440 /etc/sudoers.d/robo "
+                        "&& sudo visudo -cf /etc/sudoers.d/robo >/dev/null || { sudo rm -f /etc/sudoers.d/robo; false; }"])
+    ok("o painel ja pode desligar o Pi") if r.returncode == 0 else aviso("nao consegui configurar (senha errada?)")
 
 
 def cmd_checar(args):
@@ -362,8 +380,9 @@ tmux new-session -d -s seguir "cd ~/yolo/robotica/controle && $PY seguir_tag.py 
         aviso("YOLO desligado (falta o modelo ou o ambiente: python robo.py instalar)")
     abrir(f"http://{host}:8090")
     print("""
-   Na pagina: LIGAR MOTORES e segure as setas (ou WASD) para dirigir; PARAR/espaco desliga.
+   Na pagina: motores ligados enquanto ela estiver aberta. Segure as setas (ou WASD) para dirigir; espaco para.
    SEGUIR APRILTAG: o robo segue a tag sozinho (tecla de direcao tem prioridade).
+   DESLIGAR (botao vermelho, segure 3 s): para tudo e desliga o Raspberry Pi.
    Fechar este terminal NAO desliga o robo: 'python robo.py parar' desliga o painel no Pi.""")
     procs.esperar()
 
@@ -482,11 +501,11 @@ def resumo_prova(pi, com_servidor):
 def cmd_rede(args):
     alvo = {"arena": ("ARENA-5G", 10), "labiot": ("LabIoT", -1)}[args.rede]
     pi = achar_pi(args)
-    say(f"Pi ({pi}): trocando o Wi-Fi para {alvo[0]} (pede a senha do Pi)")
+    say(f"Pi ({pi}): trocando o Wi-Fi para {alvo[0]} (pode pedir a senha do Pi)")
+    # --wait 0: o pedido fica com o NetworkManager do Pi e termina mesmo com o SSH caindo na troca
     r = subprocess.run(["ssh", "-t", *SSH_OPTS, f"{PI_USER}@{pi}",
                         f"sudo nmcli connection modify ARENA-5G connection.autoconnect-priority {alvo[1]} && "
-                        f"sudo systemd-run --collect --unit=trocar-rede-{random.randint(1000, 9999)} "
-                        f"nmcli connection up {alvo[0]} && echo 'troca iniciada'"])
+                        f"sudo nmcli --wait 0 connection up {alvo[0]} && echo 'troca iniciada'"])
     if r.returncode == 0:
         print(f"\n   Agora conecte ESTE PC na rede {alvo[0]}, espere ~30 s e rode: python robo.py checar")
 

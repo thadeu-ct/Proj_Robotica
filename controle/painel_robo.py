@@ -9,9 +9,11 @@ Roda no Pi (dono da serial do ESP32) e abre em qualquer navegador da rede: http:
 No Mac, um comando sobe tudo no Pi e abre a pagina: controle/painel.sh [IP]
 
 O que faz:
-  - repassa a direcao da pagina (teclado WASD/setas ou botoes) como CMD_VEL a 20 Hz, so com os motores LIGADOS
-    (MODE MANUAL). Homem-morto: sem comando da pagina por 0,3 s -> v = w = 0; pagina fechada/sem rede por
-    1,5 s -> desliga os motores (MODE ESPERA). O ESP32 ainda tem o watchdog proprio (250 ms sem quadro).
+  - motores LIGADOS enquanto a pagina estiver aberta (MODE MANUAL): repassa a direcao da pagina (WASD/setas
+    ou botoes) como CMD_VEL a 20 Hz. Homem-morto: sem comando da pagina por 0,3 s -> v = w = 0; pagina fechada ou
+    sem rede por 1,5 s -> motores desligados (MODE ESPERA) ate a pagina voltar. O ESP32 tem o watchdog proprio.
+  - DESLIGAR (botao vermelho, segurar 3 s): para tudo e desliga o Raspberry Pi (sudo -n poweroff; a permissao
+    sem senha e instalada pelo "python robo.py instalar").
   - repassa comandos de texto ao ESP32 (quadro TEXTO: "servo 1 90", "p duty_max 0.5", "salvar"...) e mostra as
     respostas; le a TELEMETRIA (50 Hz) e o STATUS (5 Hz).
   - a camera vem direto do camera_server do Pi (http://IP_DO_PI:8080/stream), aberto pelo painel.sh.
@@ -362,6 +364,7 @@ class Robo:
         self.conectado_antes = False
         self.fila_texto = collections.deque()
         self.auto = False                    # SEGUIR APRILTAG ligado na pagina
+        self.desligado = False               # botao DESLIGAR: motores parados ate reiniciar o painel
         self.seguidor, self.t_seguidor = None, 0.0   # ultimo datagrama do seguir_tag.py
 
     def anotar(self, texto, origem="esp"):
@@ -471,9 +474,13 @@ class Robo:
                 for c in ("params_info", "params", "info"):
                     if c not in self.fila_texto:
                         self.fila_texto.append(c)
-            if self.ligado and agora - self.t_pagina > PAGINA_MORTA_S:
-                self.ligado = False
+            # motores ligados enquanto a pagina estiver aberta (e ninguem apertou DESLIGAR)
+            viva = agora - self.t_pagina < PAGINA_MORTA_S
+            if self.ligado and not viva:
                 self.anotar(f"pagina sem resposta ha {PAGINA_MORTA_S} s: motores DESLIGADOS", "painel")
+            elif not self.ligado and viva and not self.desligado:
+                self.anotar("pagina aberta: motores LIGADOS", "painel")
+            self.ligado = viva and not self.desligado
             # texto (um por ciclo, para nao entupir a serial)
             if self.fila_texto:
                 self.io.escrever(proto.montar_texto(self.fila_texto.popleft(), self.prox_seq()))
@@ -498,12 +505,26 @@ class Robo:
                 "status": self.status, "idade_status": round(agora - self.t_status, 2) if self.t_status else None,
                 "pv": self.pv, "log": log, "log_n": self.n_log,
                 "enviando": {"v": round(getattr(self, "enviado", (0, 0))[0], 3), "w": round(getattr(self, "enviado", (0, 0))[1], 3)},
-                "auto": self.auto,
+                "auto": self.auto, "desligado": self.desligado,
                 "seguidor": dict(self.seguidor, idade=round(agora - self.t_seguidor, 2)) if self.seguidor else None,
             }
 
 
 robo = Robo()
+
+
+def desligar_pi():
+    time.sleep(2)                          # da tempo do ESP32 receber o "parar" e a pagina receber a resposta
+    for cmd in (["sudo", "-n", "/usr/sbin/poweroff"], ["systemctl", "poweroff"]):
+        try:
+            r = __import__("subprocess").run(cmd, capture_output=True, text=True, timeout=10)
+            if r.returncode == 0:
+                return
+            erro = (r.stderr or r.stdout).strip()
+        except (OSError, __import__("subprocess").TimeoutExpired) as e:
+            erro = str(e)
+    robo.anotar(f"NAO consegui desligar o Pi ({erro}). Falta a permissao: rode 'python robo.py instalar' "
+                "com o robo na rede, ou desligue pela chave geral.", "painel")
 HTML = os.path.join(AQUI, "painel_robo.html")
 
 
@@ -560,11 +581,18 @@ class Handler(BaseHTTPRequestHandler):
             robo.auto = bool(d.get("on"))
             robo.anotar("SEGUIR APRILTAG ligado" if robo.auto else "seguir AprilTag desligado", "painel")
             return self.responder(200, {"ok": True, "auto": robo.auto})
-        if u == "/api/parar":
-            robo.ligado, robo.v, robo.w, robo.auto = False, 0.0, 0.0, False
-            robo.fila_texto.appendleft("parar")
-            robo.anotar("PARAR", "painel")
+        if u == "/api/parar":                 # tecla espaco: para o movimento (os motores continuam ligados)
+            robo.v, robo.w, robo.auto, robo.t_vel = 0.0, 0.0, False, 0.0
+            robo.anotar("parar movimento (espaco)", "painel")
             return self.responder(200, {"ok": True})
+        if u == "/api/desligar":              # botao vermelho: para tudo e desliga o Pi
+            robo.desligado, robo.ligado, robo.auto, robo.v, robo.w = True, False, False, 0.0, 0.0
+            robo.fila_texto.appendleft("parar")
+            robo.anotar("DESLIGAR: motores parados" + (" (simulado: o Pi NAO desliga)" if args.simulado else
+                                                       "; desligando o Raspberry Pi em 2 s"), "painel")
+            if not args.simulado:
+                threading.Thread(target=desligar_pi, daemon=True).start()
+            return self.responder(200, {"ok": True, "simulado": args.simulado})
         if u == "/api/cmd":
             cmds = d.get("cmds") or [d.get("texto", "")]
             for c in cmds:
