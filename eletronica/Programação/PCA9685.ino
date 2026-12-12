@@ -13,10 +13,11 @@
 // Endereço I2C do PCA9685 configurado por hardware em 0x60
 #define PCA_ADDR 0x60
 
-// Canais onde os 3 servos MG996R estão conectados no PCA9685 (0 a 15)
-#define SERVO_GARRA_1 0
-#define SERVO_GARRA_2 1
-#define SERVO_GARRA_3 2
+// Canais onde os 4 servos estão conectados no PCA9685 (0 a 15)
+#define SERVO_1 1   // Base (MG996R)
+#define SERVO_2 0   // Braco frente/tras (MG996R)
+#define SERVO_3 14  // Garra (Micro servo 6V)
+#define SERVO_4 15  // Sobe/desce garra (MG996R)
 
 // Limites de largura de pulso em "ticks" de 12 bits (0 a 4095) a 50 Hz:
 // Periodo de 50 Hz = 20000 us -> 1 tick ~= 4.88 us
@@ -34,12 +35,13 @@ uint16_t anguloParaTicks(int angulo) {
   return map(angulo, 0, 180, SERVO_MIN_TICKS, SERVO_MAX_TICKS);
 }
 
-// Aciona os 3 servos simultaneamente para o mesmo ângulo de teste
+// Aciona os 4 servos simultaneamente para o mesmo ângulo de teste
 void moverServos(int angulo) {
   uint16_t pulso = anguloParaTicks(angulo);
-  pca.setPWM(SERVO_GARRA_1, 0, pulso);
-  pca.setPWM(SERVO_GARRA_2, 0, pulso);
-  pca.setPWM(SERVO_GARRA_3, 0, pulso);
+  pca.setPWM(SERVO_1, 0, pulso);
+  pca.setPWM(SERVO_2, 0, pulso);
+  pca.setPWM(SERVO_3, 0, pulso);
+  pca.setPWM(SERVO_4, 0, pulso);
 
   Serial.print("Angulo: ");
   Serial.print(angulo);

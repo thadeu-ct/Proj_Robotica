@@ -73,7 +73,8 @@ void loop() {
     uint16_t pulso = map(sin(millis() / 500.0) * 100, -100, 100, 205, 410); 
     pca.setPWM(0, 0, pulso);
     pca.setPWM(1, 0, pulso);
-    pca.setPWM(2, 0, pulso);
+    pca.setPWM(14, 0, pulso);
+    pca.setPWM(15, 0, pulso);
   }
 
   // Gera o relatório a cada 500 ms

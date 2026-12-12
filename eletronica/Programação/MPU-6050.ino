@@ -43,7 +43,6 @@ void setup() {
 
 void loop() {
   lerMPU6050();
-  tof.read();
 
   Serial.print("ACC [g]: ");
   Serial.print(ax, 2); Serial.print(", ");
