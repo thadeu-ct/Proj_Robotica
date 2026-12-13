@@ -38,6 +38,9 @@ LiPo 3S 1800 mAh ─► BMS ─► INA219 ─► chave GERAL ─┬─► XL4015
 | **ToF VL53L1X** (0x29) | distância frontal. É **L1X** (ID 0xEACC), não o L0X do diagrama; o firmware aceita os dois | `sensores.h` |
 | Webcam USB (`/dev/video0`) | só YUYV 640x480; o Pi 3 faz ~11 fps com a AprilTag | `visao/pi/camera_server.py` |
 | Roda | 19,5 cm por volta (raio 0,03104 m); bitola 0,12 m (estimada) | parâmetros `raio`, `bitola` |
+| **Mecânica** | estrutura, braço (nomes das peças do EEZYbotARM MK2 no CAD) e torre da câmera **impressos em PLA**; CAD no Onshape (*Prototipo_Robo*) | `mecanica/README.md` |
+
+Mecânica (peças, montagem, volumes, link do Onshape e diferenças entre o CAD e o robô real): `mecanica/README.md`.
 
 I2C: SDA GPIO 21, SCL GPIO 22, 400 kHz. Padrão de pinos: `eletronica/Programação/DRV8833.ino` e `PCA9685.ino` (o relatório antigo e o `pinout.md` divergem; vale o código da eletrônica).
 
@@ -153,6 +156,7 @@ Os logs dos processos do PC ficam em `logs/`. Os scripts antigos de Mac/Linux co
 | detecção e pose da AprilTag | `visao/pi/apriltag_pi.py` (tag do lab: 25h9, 42 mm: `--tag-mm 42 --tag-familias 25h9`) |
 | vídeo H.264 (contrato §4.1) | `H264Sender` em `visao/pi/camera_server.py` |
 | o que o PC da equipe faz | `robo.py` (lembre: tem de funcionar no Windows) |
+| peças impressas, braço, suporte da câmera | modelo no Onshape (link em `mecanica/README.md`); documente a mudança no README da pasta |
 
 Pastas antigas, só de referência: `arduino/` (PID e cinemática de aula), `servo_web/` (servo por navegador, Arduino Uno), os `.py` soltos e as fotos na raiz de `visao/`, e `eletronica/Programação/*.ino` (testes unitários da eletrônica).
 

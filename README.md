@@ -15,6 +15,7 @@ Para mexer no código: **[`AGENTS.md`](AGENTS.md)** (arquitetura, portas, armadi
 - `controle/`: roda no Pi. O robô vai até a AprilTag e para a 20 cm (parâmetros em `config_seguir.json`), mais o protocolo Pi↔ESP32. Ver `controle/README.md`
 - `firmware/`: firmware do ESP32 (rodas, 4 servos, INA219, MPU-6050, ToF, parâmetros na flash). Guia em `firmware/README.md`; firmware pronto para gravar em `firmware/bin/`
 - `eletronica/`: ESP32 (motores NXT com DRV8833, encoders, sensores I2C, servos): pinagem e testes por componente. Ver `eletronica/README.md`
+- `mecanica/`: estrutura do robô impressa em PLA (chassi, plataformas, torre da câmera, braço e garra), com o link do modelo no Onshape. Ver `mecanica/README.md`
 - `dashboard/`: painel do robô para a tela (vista superior, câmera, modo, itens, tempo, bateria), atualizado por JSON. Ver `dashboard/README.md`
 - `ground_station/`: relay de vídeo do Mac para o servidor da competição (WHIP) e câmera da arena no dashboard. Guia em `docs/ground_station.md`
 - `docs/`: contrato de interface da competição (`contrato_interface.md`) e guia da ground station
