@@ -110,12 +110,6 @@ Não medidos: as duas `ChassiV1_lateral` e as peças impressas do braço e da ga
 
 ---
 
-## 6. Pontos em aberto no modelo
-
-- A `Assembly 1` tem **erros de mate** (aviso vermelho na árvore) e mais de uma peça fixada. O modelo serve para ver e imprimir as peças, mas não para simular o movimento.
-- A **bitola** (distância entre as rodas) do firmware, 0,12 m, é estimada. Pode ser medida no CAD (centro de uma roda ao centro da outra) ou no robô, e o valor vai no parâmetro `bitola`.
-- A tração e os servos do CAD não são os do robô real (§3 e §5).
-
-## 7. Como exportar uma peça para imprimir
+## 6. Como exportar uma peça para imprimir
 
 No Onshape, clique com o botão direito na aba da peça (por exemplo `Céu`) → **Export** → formato **STL** (ou 3MF), unidade **milímetro**.
