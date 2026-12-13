@@ -8,6 +8,19 @@ Estrutura do robô, braço e suporte da câmera. O modelo 3D fica no Onshape (do
   <img src="./montagem_onshape.png" alt="Montagem do rover no Onshape (Assembly 1)" width="70%">
 </p>
 
+## O robô pronto
+
+<p align="center">
+  <img src="./fotos/robo_lateral.jpg" alt="Rover visto de lado" width="70%">
+</p>
+
+<p align="center">
+  <img src="./fotos/robo_tres_quartos.jpg" alt="Rover visto de três quartos, pela frente" width="40%">
+  <img src="./fotos/robo_frente_camera_ligada.jpg" alt="Rover com os LEDs da webcam acesos" width="40%">
+</p>
+
+Nas fotos aparecem a estrutura cinza (chassi, torre e pernas da câmera), a base branca do braço, o braço verde, os motores LEGO NXT com as rodas LEGO, a webcam no alto da torre, o Raspberry Pi na caixa branca e o ESP32 com a fiação atrás da torre.
+
 **Material:** todas as peças estruturais foram **impressas em 3D, em PLA**. Não são impressos os motores, os servos, a câmera e as peças padrão (parafusos).
 
 Os dados abaixo foram tirados do Onshape em 12/12/2026 (lista de materiais da `Assembly 1` e a ferramenta de propriedades de massa).
@@ -55,7 +68,7 @@ Os nomes das peças no CAD (`root_06_002_mainarm`, `root_07_007_trialink`, `grip
 | **Ombro** e **cotovelo** | um servo para cada (`base_shoulder_01` e `_03`, modelados como MG946R). O cotovelo é movido por **barras paralelas** (`Link135`, `Link147`, `trialink`), então os dois servos ficam parados na base e o braço fica leve | `root_06_002_mainarm`, `Antebraço`, `Ombro-Cotovelo`, `Ombro base`, `Link135` (2), `Link147`, `root_07_007_trialink` |
 | **Garra** | servo que gira uma engrenagem, e ela abre e fecha os dois dedos | `gripper_01..07` (`clawbase`, `clawfingerdx`, `clawfingersx`, `clawgeardriven`), `Base da Garra` |
 
-**Diferença entre o CAD e o robô real:** no CAD, os servos aparecem como MG946R (ombro e cotovelo) e SG90 (garra). No robô, os **4 servos são MG996R**, nos canais 1, 2, 14 e 15 do PCA9685 (o servo 3, canal 14, é a garra). Ver `AGENTS.md` §2 e `firmware/README.md`.
+**Diferença entre o CAD e o robô real:** no CAD, os servos aparecem como MG946R (ombro e cotovelo) e SG90 (garra). O `AGENTS.md` §2 diz que os servos do robô são MG996R, nos canais 1, 2, 14 e 15 do PCA9685 (o servo 3, canal 14, é a garra). Mas, **nas fotos, a garra usa um micro servo azul (tipo SG90)**, e os servos pretos maiores (tipo MG996R) ficam na base do braço. Ver `firmware/README.md`.
 
 ---
 
@@ -86,10 +99,10 @@ Não medidos: as duas `ChassiV1_lateral` e as peças impressas do braço e da ga
 | Parafuso escareado Phillips M3 x 16 | 2 | |
 | Parafuso escareado Phillips M3 x 20 | 2 | |
 | Parafuso escareado Phillips M4 x 16 | 1 | |
-| Servos do braço | 4 | MG996R no robô real (ver §3) |
+| Servos do braço | 4 | servos pretos (tipo MG996R) na base do braço e um micro servo azul (tipo SG90) na garra, pelas fotos (ver §3) |
 | Webcam USB | 1 | modelada como `Assemblage1` (corpo, anel giratório e base) |
 | Motores de tração | 2 | no robô real, **motores LEGO NXT** com encoder. No CAD, a tração aparece como o modelo genérico `servo_motor` + `servo_wheel` |
-| Rodas | 2 | `56x26_wheel` (cubo + pneu) |
+| Rodas | 2 | `56x26_wheel` (cubo + pneu) no CAD; no robô, rodas LEGO presas direto no motor NXT |
 
 **Furos para parafusos** nas peças da equipe: Ø 4 mm (passante para M4, no `Chão` e na `Base braço`) e Ø 3,8 mm (para o M4 abrir rosca no plástico, na `Camera Mount` e no `Céu`).
 
